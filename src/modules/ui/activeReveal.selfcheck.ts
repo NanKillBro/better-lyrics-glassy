@@ -451,8 +451,38 @@ const { SharpenMarker } = await import("@modules/ui/fullscreenWindow/sharpenMark
   // Mid-line nested background row opens at t=10.65s (>= 11 - 0.4) -> immediate mode + sibling FLIP + slow blur/scale
   recordedAnims.length = 0;
   layoutEvents.length = 0;
+  const mainRow1 = fakeLines[1].lyricElement.querySelector<HTMLElement>(".blyrics-line-main")!;
+  const originalMainRect = mainRow1.getBoundingClientRect;
+  const originalMatrix = Object.getOwnPropertyDescriptor(window, "DOMMatrixReadOnly");
+  Object.defineProperty(window, "DOMMatrixReadOnly", {
+    configurable: true,
+    value: class {
+      readonly m22 = 0.95;
+    },
+  });
+  fakeLines[1].lyricElement.style.transform = "matrix(0.95, 0, 0, 0.95, 0, 0)";
+  mainRow1.getBoundingClientRect = () =>
+    new window.DOMRect(
+      0,
+      fakeLines[1].position - scrollTop + (bgRow1.classList.contains(REVEAL_COLLAPSED_CLASS) ? 0 : 0.9),
+      100,
+      57
+    );
+  const mainTopBeforeReveal = mainRow1.getBoundingClientRect().top;
   tickScrollDelta = 18;
   fakeView.tick(10.65, baseTick());
+  const mainRowFlip = recordedAnims.find(a => a.target === mainRow1);
+  const mainRowTranslate = String((mainRowFlip?.keyframes as Keyframe[] | undefined)?.[0].translate ?? "0px 0px");
+  const compensatedMainTop =
+    mainRow1.getBoundingClientRect().top + Number.parseFloat(mainRowTranslate.split(" ")[1]) * 0.95 + 18;
+  assert.ok(
+    Math.abs(compensatedMainTop - mainTopBeforeReveal) < 0.01,
+    "background reveal preserves the scaled main row's subpixel position before its enter animation"
+  );
+  mainRow1.getBoundingClientRect = originalMainRect;
+  fakeLines[1].lyricElement.style.removeProperty("transform");
+  if (originalMatrix) Object.defineProperty(window, "DOMMatrixReadOnly", originalMatrix);
+  else Reflect.deleteProperty(window, "DOMMatrixReadOnly");
   assert.equal(bgRow1.classList.contains(REVEAL_COLLAPSED_CLASS), false, "nested bg opens at bgStart - 0.4s");
   assert.equal(layoutEvents.length, 1);
   assert.equal(layoutEvents[0].mode, "immediate", "mid-line bg shift uses immediate mode");

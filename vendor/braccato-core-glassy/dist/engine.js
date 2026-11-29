@@ -2228,14 +2228,14 @@ function dropPendingLineScroll(engine) {
     discardLineScrollPlan(engine, engine.pendingLineScroll.plan);
     engine.pendingLineScroll = null;
 }
-function pendingLineScrollMatches(engine, activeLine, fromScrollTop, toScrollTop) {
+function pendingLineScrollMatches(engine, activeLine, fromScrollTop, toScrollTop, tolerance = 2) {
     return !!(engine.pendingLineScroll &&
         engine.pendingLineScroll.activeLineElement === activeLine.lyricElement &&
-        Math.abs(engine.pendingLineScroll.fromScrollTop - fromScrollTop) <= 2 &&
-        Math.abs(engine.pendingLineScroll.toScrollTop - toScrollTop) <= 2);
+        Math.abs(engine.pendingLineScroll.fromScrollTop - fromScrollTop) <= tolerance &&
+        Math.abs(engine.pendingLineScroll.toScrollTop - toScrollTop) <= tolerance);
 }
 function commitOrPrepareLineScroll(engine, lines, activeLine, scrollDeltaPx, fromScrollTop, toScrollTop, viewportHeight, config, naturalAdvance) {
-    if (pendingLineScrollMatches(engine, activeLine, fromScrollTop, toScrollTop)) {
+    if (pendingLineScrollMatches(engine, activeLine, fromScrollTop, toScrollTop, 0)) {
         const pending = engine.pendingLineScroll;
         engine.pendingLineScroll = null;
         startPreparedLineScroll(engine, pending.plan);
@@ -3138,26 +3138,26 @@ export function tickView(engine, currentTime, options) {
                 engine.lastScrollDebugContext.lyricScrollTime = lyricScrollTime;
                 engine.lastScrollDebugContext.centers = lyricPositions;
                 engine.lastScrollDebugContext.activeElms = effectiveActiveElems;
-                if (smoothScroll && Math.abs(scrollTop - scrollPos) > 2) {
-                    const scrollDeltaPx = scrollPos - scrollTop;
+                const scrollTopBeforeWrite = scrollTop;
+                if (scrollPos !== scrollTopBeforeWrite && !(scrollPos <= 0 && scrollTopBeforeWrite <= 0)) {
+                    tabRenderer.scrollTop = scrollPos;
+                    scrollTop = tabRenderer.scrollTop;
+                    if (scrollTop !== scrollTopBeforeWrite) {
+                        engine.skipScrolls += 1;
+                        engine.skipScrollsDecayTimes.push(Date.now() + 2000);
+                    }
+                }
+                engine.scrollPos = scrollTop;
+                if (smoothScroll && Math.abs(scrollTop - scrollTopBeforeWrite) > 2) {
+                    const scrollDeltaPx = scrollTop - scrollTopBeforeWrite;
                     if (animationConfig.enabled.scroll) {
-                        updateVisibleLyricWillChange(engine, lines, scrollTop, scrollPos, tabRendererHeight);
+                        updateVisibleLyricWillChange(engine, lines, scrollTopBeforeWrite, scrollTop, tabRendererHeight);
                         const lineScrollItems = getLineScrollItems(engine, lines);
-                        commitOrPrepareLineScroll(engine, lineScrollItems, effectiveLastActive, scrollDeltaPx, scrollTop, scrollPos, tabRendererHeight, animationConfig, naturalAdvance);
+                        commitOrPrepareLineScroll(engine, lineScrollItems, effectiveLastActive, scrollDeltaPx, scrollTopBeforeWrite, scrollTop, tabRendererHeight, animationConfig, naturalAdvance);
                     }
                 }
                 else {
                     dropPendingLineScroll(engine);
-                }
-                const scrollTopBeforeWrite = scrollTop;
-                scrollTop = scrollPos;
-                engine.scrollPos = scrollTop;
-                if (scrollTop !== scrollTopBeforeWrite && !(scrollTop <= 0 && scrollTopBeforeWrite <= 0)) {
-                    tabRenderer.scrollTop = scrollTop;
-                    if (tabRenderer.scrollTop !== scrollTopBeforeWrite) {
-                        engine.skipScrolls += 1;
-                        engine.skipScrollsDecayTimes.push(Date.now() + 2000);
-                    }
                 }
             }
         }

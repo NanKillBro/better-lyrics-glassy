@@ -316,16 +316,10 @@ function measureMidRestingVisualTop(item: ManagedItem): number {
   return rect.top - lineTranslateY;
 }
 
-function collectInnerSiblingsAfter(bgRow: HTMLElement): HTMLElement[] {
-  const siblings: HTMLElement[] = [];
-  let cursor = bgRow.nextElementSibling;
-  while (cursor) {
-    if (isHtmlElement(cursor)) {
-      siblings.push(cursor);
-    }
-    cursor = cursor.nextElementSibling;
-  }
-  return siblings;
+function collectInnerSiblings(bgRow: HTMLElement): HTMLElement[] {
+  return Array.from(bgRow.parentElement?.children ?? []).filter(
+    (child): child is HTMLElement => isHtmlElement(child) && child !== bgRow
+  );
 }
 
 function resolveVisibleIndexRange(
@@ -797,15 +791,28 @@ export function initActiveReveal(view: ActiveRevealView, options?: ActiveRevealO
     );
     const oldTrailingTops = trailingEls.map(el => el.offsetTop);
 
-    // Track siblings inside lines whose nested background row is toggling.
-    const innerSiblingSnapshots = new Map<HTMLElement, number>();
-    for (const item of [...toExpand, ...toCollapse]) {
+    const togglingItems = [...toExpand, ...toCollapse];
+    const togglingTargets = new Set(togglingItems.map(item => item.targetElement));
+    const innerSiblingSnapshots = new Map<
+      HTMLElement,
+      { offsetTop: number; visualTop: number; hasRect: boolean; lineIndex: number }
+    >();
+    for (const item of togglingItems) {
       if (item.kind !== "background-row") continue;
-      for (const sibling of collectInnerSiblingsAfter(item.targetElement)) {
-        if (!innerSiblingSnapshots.has(sibling)) {
-          innerSiblingSnapshots.set(sibling, sibling.offsetTop);
+      for (const sibling of collectInnerSiblings(item.targetElement)) {
+        if (!togglingTargets.has(sibling) && !innerSiblingSnapshots.has(sibling)) {
+          const rect = sibling.getBoundingClientRect();
+          innerSiblingSnapshots.set(sibling, {
+            offsetTop: sibling.offsetTop,
+            visualTop: rect.top,
+            hasRect: rect.height > 0,
+            lineIndex: item.lineIndex,
+          });
         }
       }
+    }
+    for (const sibling of innerSiblingSnapshots.keys()) {
+      cancelElementFlip(sibling);
     }
 
     const exitSnapshots = new Map<ManagedItem, ExitAnchorSnapshot>();
@@ -858,9 +865,25 @@ export function initActiveReveal(view: ActiveRevealView, options?: ActiveRevealO
       }
     }
     const innerSiblingDeltas: Array<[HTMLElement, number]> = [];
-    for (const [sibling, oldSiblingTop] of innerSiblingSnapshots) {
-      const dySibling = oldSiblingTop - sibling.offsetTop;
-      if (Math.abs(dySibling) >= MIN_SHIFT_PX) {
+    const lineScales = new Map<number, number>();
+    const postLayoutScrollTop = scrollEl?.scrollTop ?? oldScrollTop;
+    for (const [sibling, snapshot] of innerSiblingSnapshots) {
+      let dySibling = snapshot.offsetTop - sibling.offsetTop;
+      if (snapshot.hasRect) {
+        let scaleY = lineScales.get(snapshot.lineIndex);
+        if (scaleY === undefined) {
+          const win = container.ownerDocument.defaultView as (Window & typeof globalThis) | null;
+          const transform = win?.getComputedStyle(lines[snapshot.lineIndex].lyricElement).transform;
+          scaleY =
+            transform && transform !== "none" && win?.DOMMatrixReadOnly ? new win.DOMMatrixReadOnly(transform).m22 : 1;
+          lineScales.set(snapshot.lineIndex, scaleY);
+        }
+        const lineDy = oldTops[snapshot.lineIndex] - newTops[snapshot.lineIndex];
+        dySibling =
+          (snapshot.visualTop - sibling.getBoundingClientRect().top + oldScrollTop - postLayoutScrollTop - lineDy) /
+          (scaleY || 1);
+      }
+      if (Math.abs(dySibling) >= 0.01) {
         innerSiblingDeltas.push([sibling, dySibling]);
       }
     }

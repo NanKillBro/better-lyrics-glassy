@@ -434,6 +434,7 @@ function makeFakeElement(
   let scrollTopVal = 0;
   let scrollTopReads = 0;
   let scrollTopWrites = 0;
+  let roundScrollTop = false;
   Object.defineProperty(scroller, "scrollTop", {
     configurable: true,
     get: () => {
@@ -442,7 +443,7 @@ function makeFakeElement(
     },
     set: (v: number) => {
       scrollTopWrites++;
-      scrollTopVal = Math.max(0, Math.min(2000, v));
+      scrollTopVal = Math.max(0, Math.min(2000, roundScrollTop ? Math.round(v) : v));
     },
   });
   Object.defineProperty(scroller, "scrollHeight", { configurable: true, get: () => 2600 });
@@ -853,10 +854,24 @@ function makeFakeElement(
       renderer.tick(t, { eventCreationTime: -1, isPlaying: true, smoothScroll: false });
     }
 
-    line0BgH = 45;
-    syncGeom();
-    (renderer as unknown as { relayoutChangedLines: (idx: number[]) => void }).relayoutChangedLines([0]);
-    renderer.tick(12.1, { eventCreationTime: -1, isPlaying: true, smoothScroll: false });
+    roundScrollTop = true;
+    for (const [timeS, backgroundHeight] of [[12.1, 45], [12.2, 0], [12.3, 45]] as const) {
+      const scrollBeforeReveal = scrollTopVal;
+      createdAnims.length = 0;
+      line0BgH = backgroundHeight;
+      syncGeom();
+      (renderer as unknown as { relayoutChangedLines: (idx: number[]) => void }).relayoutChangedLines([0]);
+      renderer.tick(timeS, { eventCreationTime: -1, isPlaying: true, smoothScroll: true });
+      const revealScrollAnimation = createdAnims.find(
+        animation => animation.target === renderer.lines[0].lyricElement && animation.keyframes[0]?.translate !== undefined
+      );
+      assert.equal(
+        Number.parseFloat(String(revealScrollAnimation?.keyframes[0].translate).split(" ")[1]),
+        scrollTopVal - scrollBeforeReveal,
+        "background reveal scroll animation compensates the browser's rounded scroll movement in either direction"
+      );
+    }
+    roundScrollTop = false;
     assert.ok(
       Math.abs(scrollTopVal - (200 + 105 / 2 - targetOffset)) <= 1,
       `layout-only scroll centers Line A (${200 + 105 / 2 - targetOffset}), got ${scrollTopVal}`
