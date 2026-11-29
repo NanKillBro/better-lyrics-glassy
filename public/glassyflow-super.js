@@ -305,6 +305,8 @@
 
     const lineState = new WeakMap();
     const activeLines = new Set();
+    const heldLines = new Set();
+    let holdRaf = 0;
 
     let isNoSyncMode = false;
     let noSyncRetryTimer = null;
@@ -401,6 +403,8 @@
                 tOriginMs: 0,
                 base: null,
                 pending: [],
+                heldInline: null,
+                holdRelease: 0,
             };
             lineState.set(line, data);
         }
@@ -599,7 +603,69 @@
         return { frames, durationMs: tEnd * 1000 };
     }
 
+    function clearLineHold(line, data) {
+        heldLines.delete(line);
+        if (data.heldInline !== null) {
+            const { value, priority } = data.heldInline;
+            if (value) line.style.setProperty('translate', value, priority);
+            else line.style.removeProperty('translate');
+            data.heldInline = null;
+        }
+        if (heldLines.size === 0 && holdRaf) {
+            cancelAnimationFrame(holdRaf);
+            holdRaf = 0;
+        }
+    }
+
+    function releaseLineHolds() {
+        holdRaf = 0;
+        const nowTimeline = Number(document.timeline?.currentTime) || performance.now();
+        for (const line of heldLines) {
+            const data = lineState.get(line);
+            if (!data?.anim || !line.isConnected) {
+                if (data) retireHiddenLine(line);
+                else heldLines.delete(line);
+                continue;
+            }
+            const current = data.anim.currentTime;
+            const elapsedSec = current !== null
+                ? Number(current) / 1000
+                : Math.max(0, (nowTimeline - data.tOriginMs) / 1000);
+            if (elapsedSec > data.holdRelease) {
+                data.anim.effect.target = line;
+                clearLineHold(line, data);
+            }
+        }
+        if (heldLines.size > 0) holdRaf = requestAnimationFrame(releaseLineHolds);
+    }
+
+    function syncLineOutput(line, data, elapsedSec) {
+        if (data.anim.effect.target === line) return;
+        let release = Infinity;
+        if (!data.base) {
+            for (const component of data.pending) {
+                release = Math.min(release, component.tRelease);
+            }
+        }
+        if (Number.isFinite(release) && release >= elapsedSec) {
+            if (data.heldInline === null) {
+                data.heldInline = {
+                    value: line.style.getPropertyValue('translate'),
+                    priority: line.style.getPropertyPriority('translate'),
+                };
+            }
+            line.style.translate = `0px ${_evalLinePos(data, elapsedSec).toFixed(2)}px`;
+            data.holdRelease = release;
+            heldLines.add(line);
+            if (!holdRaf) holdRaf = requestAnimationFrame(releaseLineHolds);
+            return;
+        }
+        data.anim.effect.target = line;
+        clearLineHold(line, data);
+    }
+
     function retireLine(line, data) {
+        clearLineHold(line, data);
         data.anim = null;
         data.base = null;
         data.pending.length = 0;
@@ -795,21 +861,24 @@
                 fill: 'backwards',
             });
             activeLines.add(line);
+            syncLineOutput(line, data, elapsedSec);
             return;
         }
 
-        const anim = line.animate(baked.frames, {
+        const anim = new Animation(new KeyframeEffect(null, baked.frames, {
             duration: baked.durationMs,
             delay: 0,
             easing: 'linear',
             fill: 'backwards',
-        });
+        }), document.timeline);
+        anim.play();
         try {
             anim.startTime = nowTimeline;
         } catch (_) {}
 
         data.anim = anim;
         activeLines.add(line);
+        syncLineOutput(line, data, elapsedSec);
 
         anim.finished
             .then(() => {
@@ -1420,6 +1489,7 @@
         for (const line of activeLines) {
             const data = lineState.get(line);
             if (data) {
+                clearLineHold(line, data);
                 if (data.anim) {
                     const anim = data.anim;
                     data.anim = null;

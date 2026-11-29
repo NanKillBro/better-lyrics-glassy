@@ -345,9 +345,10 @@ export const ytmHost: LyricsRendererHost = {
         set(value: number) {
           if (this !== activeScrollElement || !AppState.isOptimizedScrollHostEnabled) {
             const currentScrollTop = originalDescriptor.get!.call(this);
-            const scrollDeltaPx = value - currentScrollTop;
+            const result = originalDescriptor.set!.call(this, value);
+            const scrollDeltaPx = originalDescriptor.get!.call(this) - currentScrollTop;
             applyGlassyFlowFlip(scrollDeltaPx, false);
-            return originalDescriptor.set!.call(this, value);
+            return result;
           }
           ensureScrollHostObservers(this as HTMLElement);
           const numericValue = Number(value);
@@ -360,12 +361,13 @@ export const ytmHost: LyricsRendererHost = {
           }
           const currentScrollTop =
             cachedScrollTop !== null ? cachedScrollTop : originalDescriptor.get!.call(this);
-          const scrollDeltaPx = value - currentScrollTop;
+          let scrollDeltaPx = value - currentScrollTop;
           const result = originalDescriptor.set!.call(this, value);
           if (getCachedScrollBehavior(this as HTMLElement) === "smooth") {
             invalidateScrollHostTop();
           } else {
             const actualScrollTop = originalDescriptor.get!.call(this);
+            scrollDeltaPx = actualScrollTop - currentScrollTop;
             cachedScrollTop = actualScrollTop;
             if (actualScrollTop !== currentScrollTop) {
               armProgrammaticScroll();
