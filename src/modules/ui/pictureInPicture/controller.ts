@@ -131,7 +131,7 @@ export class PictureInPictureController<TWindow> {
     try {
       const stylesheet = await this.dependencies.loadStylesheet();
       if (this.activeWindow !== pipWindow) return;
-      this.dependencies.injectStylesheet(pipWindow, stylesheet);
+      await this.dependencies.injectStylesheet(pipWindow, stylesheet);
     } catch (error) {
       this.dependencies.reportFailure("Document Picture-in-Picture stylesheet injection failed", error);
       this.closeWindowIfActive(pipWindow);

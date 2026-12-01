@@ -33,6 +33,19 @@ body {
   background: transparent;
 }
 
+.blyrics-pip-window-chrome {
+  position: fixed;
+  z-index: 3;
+  inset: 0 0 auto;
+  height: 32px;
+  pointer-events: none;
+  -webkit-app-region: drag;
+}
+
+.blyrics-pip-shell[data-scripted-window] .blyrics-pip-artwork__chrome {
+  -webkit-app-region: no-drag;
+}
+
 /* Two stacked layers rather than one background image, because background-image
    cannot be transitioned. The group opacity sits on the WRAPPER so the pair
    composites exactly once: two layers at 55% each would read as 80% through the
@@ -873,7 +886,7 @@ body {
 }
 
 :where(.blyrics-pip-lyrics .blyrics-container) {
-  --blyrics-scroll-timing-offset: 0s;
+  --blyrics-scroll-timing-offset: 0.5s;
 }
 
 /* Romanization is otherwise sized at the translated size over 1.25; here both secondary lines

@@ -55,6 +55,7 @@ import type { VideoMirrorState } from "@modules/ui/pictureInPicture/videoMirrorS
 import { stageTextScale } from "@modules/ui/pictureInPicture/stageTextScale";
 import { planVideoSwap } from "@modules/ui/pictureInPicture/videoSwapPlan";
 import { isWindowFitted, type WindowSize } from "@modules/ui/pictureInPicture/windowSize";
+import { SCRIPTED_WINDOW_NAME } from "@modules/ui/pictureInPicture/scriptedWindow";
 
 interface DisplayMetadata {
   readonly title: string;
@@ -373,9 +374,11 @@ export class PictureInPictureLyricsView {
     private readonly contentSize: () => WindowSize
   ) {
     const pipDocument = pipWindow.document;
+    const isScriptedWindow = pipWindow.name === SCRIPTED_WINDOW_NAME;
 
     this.shell = pipDocument.createElement("main");
     this.shell.className = "blyrics-pip-shell";
+    this.shell.toggleAttribute("data-scripted-window", isScriptedWindow);
     this.shell.setAttribute("aria-busy", "true");
     this.shell.setAttribute("blyrics-pip-transition", this.artworkTransition);
     this.shell.setAttribute("blyrics-pip-text-transition", this.textTransition);
@@ -448,6 +451,11 @@ export class PictureInPictureLyricsView {
     const artworkChrome = pipDocument.createElement("div");
     artworkChrome.className = "blyrics-pip-artwork__chrome";
     artworkChrome.append(this.modeToggle, this.createCloseButton());
+    const windowChrome = isScriptedWindow ? pipDocument.createElement("div") : null;
+    if (windowChrome) {
+      windowChrome.className = "blyrics-pip-window-chrome";
+      windowChrome.setAttribute("aria-hidden", "true");
+    }
     this.likeButton = this.createLikeButton();
     this.stopRatingObserver = observeRating(sourceDocument, this.syncLike);
     this.syncLike();
@@ -534,7 +542,14 @@ export class PictureInPictureLyricsView {
       );
     }
     this.stage.append(this.stageVideo);
-    this.shell.append(this.backdrop, artColumn, content, this.stage, this.intermission.element);
+    this.shell.append(
+      this.backdrop,
+      artColumn,
+      content,
+      this.stage,
+      this.intermission.element,
+      ...(windowChrome ? [windowChrome] : [])
+    );
     pipDocument.body.replaceChildren(this.shell);
 
     sourceDocument.addEventListener(PLAYER_TIME_EVENT, this.handlePlayerTime, {
@@ -792,7 +807,11 @@ export class PictureInPictureLyricsView {
       this.modeObserver.refresh();
       if (this.holdTimer !== null) this.expireHold();
       this.checkModeSwitchSettled();
-    } else if (detail.thumbnail && this.pendingArtworkVideoId === detail.videoId && this.dependencies.isFastArtworkEnabled?.()) {
+    } else if (
+      detail.thumbnail &&
+      this.pendingArtworkVideoId === detail.videoId &&
+      this.dependencies.isFastArtworkEnabled?.()
+    ) {
       this.fastArtwork.hintThumbnail(detail.thumbnail);
     }
 

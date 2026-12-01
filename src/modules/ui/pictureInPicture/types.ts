@@ -77,7 +77,7 @@ export interface PictureInPictureHostEnvironment {
   readonly windowTitle: () => string;
   readonly stylesheetUrls: () => { readonly lyrics: string; readonly fonts: readonly string[] };
   readonly loadStylesheet: () => Promise<string>;
-  readonly injectStylesheet: (pipWindow: Window, stylesheet: string) => void;
+  readonly injectStylesheet: (pipWindow: Window, stylesheet: string) => void | Promise<void>;
   readonly onOpened: () => void;
   readonly onClosed: () => void;
   readonly reportFailure: (message: string, error: unknown) => void;
@@ -88,7 +88,7 @@ export interface PictureInPictureControllerDependencies<TWindow> {
   readonly windowSize: () => WindowSize;
   readonly loadStylesheet: () => Promise<string>;
   readonly renderLoadingShell: (pipWindow: TWindow) => void;
-  readonly injectStylesheet: (pipWindow: TWindow, stylesheet: string) => void;
+  readonly injectStylesheet: (pipWindow: TWindow, stylesheet: string) => void | Promise<void>;
   readonly closeWindow: (pipWindow: TWindow) => void;
   readonly observePageHide: (pipWindow: TWindow, listener: () => void) => void;
   readonly reportFailure: (message: string, error: unknown) => void;

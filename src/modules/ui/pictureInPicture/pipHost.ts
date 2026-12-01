@@ -77,26 +77,38 @@ function hasSameNames(left: readonly string[] = [], right: readonly string[] = [
 const stylesheetSettlements = new WeakMap<HTMLLinkElement, Promise<void>>();
 
 function whenStylesheetSettled(link: HTMLLinkElement): Promise<void> {
+  if (link.sheet) return Promise.resolve();
   let settlement = stylesheetSettlements.get(link);
   if (!settlement) {
     settlement = new Promise(resolve => {
-      link.addEventListener("load", () => resolve(), { once: true });
-      link.addEventListener("error", () => resolve(), { once: true });
+      const finish = (): void => {
+        link.removeEventListener("load", finish);
+        link.removeEventListener("error", finish);
+        resolve();
+      };
+      link.addEventListener("load", finish, { once: true });
+      link.addEventListener("error", finish, { once: true });
     });
     stylesheetSettlements.set(link, settlement);
   }
   return settlement;
 }
 
-function revealWhenStyled(pipWindow: Window, onStyled: () => void): void {
+async function revealWhenStyled(pipWindow: Window, onStyled: () => void): Promise<void> {
   const links = Array.from(pipWindow.document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
   const timeout = new Promise<void>(resolve => pipWindow.setTimeout(resolve, STYLESHEET_REVEAL_TIMEOUT_MS));
-  const styled = Promise.all(links.map(whenStylesheetSettled));
-  void Promise.race([styled.then(() => true), timeout.then(() => false)]).then(isStyled => {
-    pipWindow.document.documentElement.style.removeProperty("visibility");
-    onStyled();
-    if (!isStyled) void styled.then(onStyled);
-  });
+  let revealedBeforeStyles = false;
+  const styled = Promise.all(
+    links.map(async link => {
+      await whenStylesheetSettled(link);
+      if (revealedBeforeStyles) onStyled();
+    })
+  );
+  const isStyled = await Promise.race([styled.then(() => true), timeout.then(() => false)]);
+  pipWindow.document.documentElement.style.removeProperty("visibility");
+  onStyled();
+  revealedBeforeStyles = !isStyled;
+  if (!isStyled) await styled;
 }
 
 /**
@@ -131,6 +143,7 @@ export function createPictureInPictureHost(
   let isRescrollPending = false;
   let activeMirror: VideoMirror | null = null;
   let activeWindow: Window | null = null;
+  let rendererStylesReady = false;
   let lyricsPayload: PictureInPictureLyricsPayload | null = null;
   let builtLines: readonly Lyric[] | null = null;
   let builtSongwriters: readonly string[] | undefined;
@@ -274,8 +287,7 @@ export function createPictureInPictureHost(
       activeStage?.setTheme(css);
       activeView?.syncStageTextScale();
       const nextBuildSettingsKey = lyricBuildSettingsKey(pipWindow.document);
-      const buildSettingsChanged =
-        appliedBuildSettingsKey !== null && appliedBuildSettingsKey !== nextBuildSettingsKey;
+      const buildSettingsChanged = appliedBuildSettingsKey !== null && appliedBuildSettingsKey !== nextBuildSettingsKey;
       appliedThemeCss = css;
       appliedBuildSettingsKey = nextBuildSettingsKey;
       return needsLyricRebuild || buildSettingsChanged;
@@ -320,7 +332,8 @@ export function createPictureInPictureHost(
 
     const syncRootAttrs = (): void => {
       const enabled = document.documentElement.hasAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR);
-      const autoHideChanged = pipWindow.document.documentElement.hasAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR) !== enabled;
+      const autoHideChanged =
+        pipWindow.document.documentElement.hasAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR) !== enabled;
       pipWindow.document.documentElement.toggleAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR, enabled);
       const nextStyle = readInstrumentalStyle(document);
       const styleChanged = readInstrumentalStyle(pipWindow.document) !== nextStyle;
@@ -373,7 +386,7 @@ export function createPictureInPictureHost(
   function buildLyrics(animate = false): void {
     const view = activeView;
     const renderer = activeRenderer;
-    if (!view || !renderer) return;
+    if (!view || !renderer || !rendererStylesReady) return;
 
     const lines = lyricsPayload?.lyrics ?? null;
     builtLines = lines;
@@ -539,6 +552,7 @@ export function createPictureInPictureHost(
       lineOffsetTrim: payload.lineOffsetTrim,
       passiveScrollEnabled: payload.passiveScrollEnabled,
     };
+    if (!rendererStylesReady) return;
     if (isStageShown) activeStage?.tick(currentTime, tickOptions);
     if (isRescrollPending) {
       isRescrollPending = false;
@@ -600,6 +614,7 @@ export function createPictureInPictureHost(
 
   function renderLoadingShell(pipWindow: Window): void {
     activeWindow = pipWindow;
+    rendererStylesReady = false;
     learnWindowFrame(pipWindow);
     pipWindow.document.documentElement.style.visibility = "hidden";
     document.documentElement.setAttribute(PIP_OPEN_ATTRIBUTE, "");
@@ -654,7 +669,6 @@ export function createPictureInPictureHost(
     // which reads the settings that theme declares.
     mirrorOpenerStyles(pipWindow, activeRenderer);
     applySettings(activeView);
-    buildLyrics();
     startSyncLoop(pipWindow);
   }
 
@@ -680,6 +694,7 @@ export function createPictureInPictureHost(
     builtSongwriters = undefined;
     clonedFooterSource = null;
     activeWindow = null;
+    rendererStylesReady = false;
   }
 
   return new PictureInPictureController<Window>({
@@ -687,12 +702,21 @@ export function createPictureInPictureHost(
     windowSize: requestWindowSize,
     loadStylesheet: environment.loadStylesheet,
     renderLoadingShell,
-    injectStylesheet: (pipWindow, stylesheet) => {
-      environment.injectStylesheet(pipWindow, stylesheet);
-      revealWhenStyled(pipWindow, () => {
+    injectStylesheet: async (pipWindow, stylesheet) => {
+      await environment.injectStylesheet(pipWindow, stylesheet);
+      if (activeWindow !== pipWindow) return;
+      await revealWhenStyled(pipWindow, () => {
         if (activeWindow !== pipWindow) return;
+        const renderer = activeRenderer;
+        if (!renderer) return;
+        const css = ensureLetterWaveSetting(document.getElementById(CUSTOM_THEME_STYLE_ID)?.textContent ?? "");
+        renderer.setTheme(css);
+        activeStage?.setTheme(css);
+        rendererStylesReady = true;
+        buildLyrics();
         activeView?.syncStageTextScale();
         measureLyrics();
+        tickLyrics(false);
       });
     },
     closeWindow: pipWindow => {
