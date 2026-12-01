@@ -91,13 +91,16 @@ export function startVideoQualityPlayer(doc: Document = document, win: Window = 
     reportedFailures.add(context);
     warnCore(context, error);
   };
+  const resetRecoveryProgress = (): void => {
+    lastRecoveryTime = null;
+    frozenRecoveryPolls = 0;
+  };
   const resetPlayback = (): void => {
     lastQualityKey = "";
     initialRefreshKey = "";
     loadStartedAt = Date.now();
     recoveryAttempts = 0;
-    lastRecoveryTime = null;
-    frozenRecoveryPolls = 0;
+    resetRecoveryProgress();
   };
   const getPlayerHost = (): (HTMLElement & { getPlayer?: () => unknown }) | null => {
     if (settings?.isOptimizedVideoQualityEnabled) {
@@ -107,6 +110,14 @@ export function startVideoQualityPlayer(doc: Document = document, win: Window = 
       return cachedPlayerHost;
     }
     return doc.querySelector("ytmusic-player") as (HTMLElement & { getPlayer?: () => unknown }) | null;
+  };
+  const getPlaybackVideo = (): HTMLVideoElement | null => {
+    if (!cachedVideo?.isConnected) {
+      cachedVideo =
+        getPlayerHost()?.querySelector<HTMLVideoElement>("#movie_player video, video.video-stream.html5-main-video") ??
+        null;
+    }
+    return cachedVideo;
   };
   const isAdShowing = (): boolean => {
     if (api?.getAdState?.() === 1) return true;
@@ -169,9 +180,14 @@ export function startVideoQualityPlayer(doc: Document = document, win: Window = 
     const elapsed = Date.now() - loadStartedAt;
     if (elapsed < 2000 || elapsed > 10000) return;
     try {
+      const video = getPlaybackVideo();
+      if (!video || video.paused || video.ended) {
+        resetRecoveryProgress();
+        return;
+      }
       if (isAdShowing()) return;
       const state = api.getPlayerState?.();
-      const time = api.getCurrentTime?.() ?? cachedVideo?.currentTime;
+      const time = api.getCurrentTime?.() ?? video.currentTime;
       if (typeof time !== "number" || time > 2) {
         lastRecoveryTime = typeof time === "number" ? time : null;
         frozenRecoveryPolls = 0;
@@ -184,9 +200,9 @@ export function startVideoQualityPlayer(doc: Document = document, win: Window = 
       if (state !== 1 && state !== -1 && state !== 3 && state !== 5) return;
       recoveryAttempts++;
       if (typeof api.seekTo === "function") api.seekTo(0, true);
-      else if (cachedVideo) cachedVideo.currentTime = 0;
+      else video.currentTime = 0;
       if (typeof api.playVideo === "function") api.playVideo();
-      else cachedVideo?.play().catch(error => reportFailure("Failed to resume stalled video", error));
+      else video.play().catch(error => reportFailure("Failed to resume stalled video", error));
     } catch (error) {
       reportFailure("Failed to recover stalled video", error);
     }
@@ -266,9 +282,14 @@ export function startVideoQualityPlayer(doc: Document = document, win: Window = 
     } else if (!target.closest("ytmusic-player")) {
       return;
     }
-    cachedVideo = target as HTMLVideoElement;
+    if (target.matches("#movie_player video, video.video-stream.html5-main-video")) {
+      cachedVideo = target as HTMLVideoElement;
+    }
     lastQualityKey = "";
     applyQuality();
+  };
+  const onPause = (event: Event): void => {
+    if (event.target === getPlaybackVideo()) resetRecoveryProgress();
   };
   const onNavigateFinish = (): void => {
     connect(false);
@@ -286,6 +307,7 @@ export function startVideoQualityPlayer(doc: Document = document, win: Window = 
   doc.addEventListener(VIDEO_QUALITY_BOOST_EVENT, receiveBoost);
   doc.addEventListener("yt-navigate-finish", onNavigateFinish);
   doc.addEventListener("loadedmetadata", onLoadedMetadata, true);
+  doc.addEventListener("pause", onPause, true);
   const observer = new MutationObserver(() => connect(false));
   observer.observe(doc, { childList: true, subtree: true });
   const interval = win.setInterval(onPoll, 1000);
@@ -303,5 +325,6 @@ export function startVideoQualityPlayer(doc: Document = document, win: Window = 
     doc.removeEventListener(VIDEO_QUALITY_BOOST_EVENT, receiveBoost);
     doc.removeEventListener("yt-navigate-finish", onNavigateFinish);
     doc.removeEventListener("loadedmetadata", onLoadedMetadata, true);
+    doc.removeEventListener("pause", onPause, true);
   };
 }

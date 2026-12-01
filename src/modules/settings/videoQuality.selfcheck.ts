@@ -405,6 +405,94 @@ assert.deepEqual(qualityCalls, [], "disposed bridges ignore settings and async c
   optDom.window.close();
 }
 
+{
+  const recoveryDom = new JSDOM(
+    `<ytmusic-player><video id="artwork"></video><div id="movie_player"><video class="video-stream html5-main-video"></video></div></ytmusic-player>`
+  );
+  const recoveryDoc = recoveryDom.window.document;
+  const recoveryVideo = recoveryDoc.querySelector<HTMLVideoElement>("#movie_player video")!;
+  const artwork = recoveryDoc.getElementById("artwork")!;
+  let paused = false;
+  let playCalls = 0;
+  const seeks: number[] = [];
+  let poll: (() => void) | undefined;
+  let now = 100000;
+  const originalNow = Date.now;
+  const recoveryApi: VideoQualityPlayer = {
+    loadVideoByPlayerVars: () => {},
+    getVideoData: () => ({ video_id: "stalled-video" }),
+    getAvailableQualityLevels: () => ["hd2160", "hd1080", "auto"],
+    getPlayerState: () => 5,
+    getCurrentTime: () => 0,
+    seekTo: seconds => seeks.push(seconds),
+    playVideo: () => {
+      playCalls++;
+    },
+  };
+  Object.assign(recoveryDoc.querySelector("ytmusic-player")!, { getPlayer: () => recoveryApi });
+  Object.defineProperty(recoveryVideo, "paused", { get: () => paused });
+  Object.defineProperty(artwork, "paused", { get: () => false });
+  const recoveryWindow = {
+    setInterval: (callback: () => void) => {
+      poll = callback;
+      return 1;
+    },
+    clearInterval: () => {},
+  } as unknown as Window;
+  Date.now = () => now;
+  const stopRecovery = startVideoQualityPlayer(recoveryDoc, recoveryWindow);
+  try {
+    recoveryDoc.dispatchEvent(
+      new recoveryDom.window.CustomEvent(VIDEO_QUALITY_SETTINGS_EVENT, {
+        detail: JSON.stringify({ isHighResolutionVideoEnabled: true }),
+      })
+    );
+    await settle();
+    const tick = async () => {
+      now += 1000;
+      poll!();
+      await settle();
+    };
+    const pause = () => {
+      paused = true;
+      recoveryVideo.dispatchEvent(new recoveryDom.window.Event("pause"));
+    };
+    recoveryVideo.pause = pause;
+    await tick();
+    await tick();
+    recoveryVideo.pause();
+    artwork.dispatchEvent(new recoveryDom.window.Event("loadedmetadata"));
+    for (let i = 0; i < 4; i++) await tick();
+    assert.deepEqual(seeks, [], "disable-autoplay pause must not be mistaken for a frozen startup");
+    assert.equal(playCalls, 0, "stale cued state and playing artwork must not override the main video's pause");
+
+    (recoveryApi.loadVideoByPlayerVars as () => void)();
+    for (let i = 0; i < 4; i++) await tick();
+    assert.equal(playCalls, 0, "a new load must not resume media that has no playback request");
+
+    paused = false;
+    (recoveryApi.loadVideoByPlayerVars as () => void)();
+    await tick();
+    await tick();
+    await tick();
+    pause();
+    paused = false;
+    await tick();
+    assert.equal(playCalls, 0, "pause followed by resume between polls must cancel previous frozen samples");
+    artwork.dispatchEvent(new recoveryDom.window.Event("pause"));
+    await tick();
+    await tick();
+    assert.deepEqual(seeks, [0], "an intended playback attempt with frozen time still recovers");
+    assert.equal(playCalls, 1, "unrelated artwork pauses must not cancel real playback recovery");
+    await tick();
+    assert.equal(playCalls, 1, "recovery remains limited to one attempt per load");
+  } finally {
+    stopRecovery();
+    Date.now = originalNow;
+    recoveryDom.window.close();
+  }
+}
+
 const reads: ((value: unknown) => void)[] = [];
 const storageListeners = new Set<(changes: Record<string, unknown>, area: string) => void>();
 Object.assign(globalThis, {
