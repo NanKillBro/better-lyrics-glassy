@@ -17,6 +17,7 @@ import {
   resolveUiLanguage,
   SUPPORTED_LOCALES,
   t,
+  uiLocale,
 } from "@core/i18n";
 import {
   exportIdentity,
@@ -67,7 +68,7 @@ import { normalizeVideoQualitySettings, type VideoQualitySettings } from "@modul
 import { syncVideoQualityControls, videoQualityOptions } from "@/options/videoQualityControls";
 import { mountDropdownField, setDropdownFieldValue } from "@/options/dropdownFields";
 import { TRANSLATION_LANGUAGES } from "@/options/translationLanguages";
-import { observeSupportStage, renderAboutLinks } from "@/options/aboutPage";
+import { observeSupportStage, renderAboutLinks, renderSupporters } from "@/options/aboutPage";
 import { createModal, type Modal } from "@/ui/modal";
 import { initTabStrip, type TabStrip } from "@/ui/tabStrip";
 import { renderStatBar } from "@/ui/statBar";
@@ -355,14 +356,17 @@ const SYNC_TYPES: SyncType[] = ["syllable", "word", "line", "unsynced"];
 
 const renderCacheStats = async (): Promise<StorageBreakdown> => {
   const breakdown = await getStorageBreakdown();
-  document.getElementById("lyrics-count")!.textContent = breakdown.lyrics.songs.toLocaleString();
+  document.getElementById("lyrics-count")!.textContent = breakdown.lyrics.songs.toLocaleString(uiLocale());
   document.getElementById("storage-size")!.textContent = _formatBytes(breakdown.totalBytes);
   renderStatBar(
     document.getElementById("lyrics-bar")!,
     SYNC_TYPES.map(type => ({
       value: breakdown.lyrics.bySyncType[type],
       color: `var(--sync-${type})`,
-      label: t("options_general_segment", [syncTypeLabel(type), breakdown.lyrics.bySyncType[type].toLocaleString()]),
+      label: t("options_general_segment", [
+        syncTypeLabel(type),
+        breakdown.lyrics.bySyncType[type].toLocaleString(uiLocale()),
+      ]),
       tone: `var(--sync-${type})`,
       icon: createSyncIcon(type),
     }))
@@ -839,6 +843,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   fitPopupToWindow();
   renderAboutLinks(document);
   observeSupportStage(document);
+  renderSupporters(document).catch(error => warnCore("supporters render failed:", error));
   document.getElementById("jump-whats-new")?.setAttribute("href", `${GITHUB_REPO_URL}/releases/latest`);
   mountIcons(document);
   initRefreshLyricsButton(() => toast.error(t("options_alert_refreshFailed")));
