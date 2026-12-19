@@ -30,7 +30,7 @@ import { createSelection, type Selection } from "@modules/lyrics/selection";
 import { agreeingKeys, lyricsMatch } from "@modules/lyrics/sourceAgreement";
 import { awaitUnifiedStream } from "./providers/unified";
 import type { YTLyricSourceResult } from "./providers/yt";
-import { getSongAlbum, getSongMetadata, type SegmentMap } from "./requestSniffer/requestSniffer";
+import { getSongAlbum, getSongMetadata, type SegmentMap, type VideoMetadata } from "./requestSniffer/requestSniffer";
 import { getSegmentMapTimeShiftMs, retimeToSegmentMap } from "@modules/lyrics/segmentMap";
 import { clearCache as clearTranslationCache } from "./translation";
 import { mainView } from "@modules/ui/mainLyricsView";
@@ -375,30 +375,9 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
         return null;
       });
 
-    try {
-      lyricsTimer.begin("provider:metadata");
-      let meta = await getLyrics(providerParameters, "metadata");
-      lyricsTimer.end("provider:metadata");
-      if (meta && meta.album && meta.album.length > 0) {
-        providerParameters.album = meta.album;
-      }
-      if (meta && meta.song && meta.song.length > 0 && song !== meta.song) {
-        logCore("Using '" + meta.song + "' for song instead of '" + song + "'");
-        providerParameters.song = meta.song;
-      }
-
-      if (meta && meta.artist && meta.artist.length > 0 && artist !== meta.artist) {
-        logCore("Using '" + meta.artist + "' for artist instead of '" + artist + "'");
-        providerParameters.artist = meta.artist;
-      }
-
-      if (meta && meta.duration && duration !== meta.duration) {
-        logCore("Using '" + meta.duration + "' for duration instead of '" + duration + "'");
-        providerParameters.duration = meta.duration;
-      }
-    } catch (err) {
-      logCore(err);
-    }
+    lyricsTimer.begin("provider:metadata");
+    await applyProviderMetadata(providerParameters);
+    lyricsTimer.end("provider:metadata");
 
     const pinnedProvider = await resolvePin(detail.videoId, providerParameters);
     const orderedProviders = orderByPin(providerPriority, pinnedProvider);
@@ -612,91 +591,47 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
   }
 }
 
-/**
- * Warms caches so lyric fetching is faster
- *
- * @param detail - Song and player details
- * @param isMusicVideo
- */
-export async function preFetchLyrics(
-  detail: Pick<PlayerDetails, "song" | "artist" | "videoId" | "duration">,
-  isMusicVideo: boolean
-): Promise<void> {
-  logCore("Prefetching next song", detail, isMusicVideo);
-  const prefetchStart = performance.now();
-  let song = detail.song;
-  let artist = detail.artist;
-  let videoId = detail.videoId;
-  let duration = Number(detail.duration);
-  let signal = new AbortController().signal; // create a signal to pass to other funcs, not used
-
-  let matchingSong = await getSongMetadata(videoId, 250, signal);
-  let swappedVideoId = false;
-
-  if (matchingSong) {
-    song = matchingSong.title;
-    artist = matchingSong.artist || artist;
-
-    if (isMusicVideo && matchingSong.counterpartVideoId && matchingSong.segmentMap) {
-      swappedVideoId = true;
-      videoId = matchingSong.counterpartVideoId;
-    }
-  }
-
-  song = song.trim();
-  artist = normalizeArtist(artist);
-  let album = await getSongAlbum(videoId, signal);
-  if (!album) {
-    album = "";
-  }
-
-  logCore("Prefetching for: ", song, artist);
-
-  let sourceMap = newSourceMap();
-  // We depend on the cubey lyrics to fetch certain metadata, so we always call it even if it isn't the top priority
-  let providerParameters: ProviderParameters = {
-    song,
-    artist,
-    duration,
-    videoId,
-    audioTrackData: null,
-    album,
-    sourceMap,
-    alwaysFetchMetadata: swappedVideoId,
-    signal,
-  };
-
+async function applyProviderMetadata(params: ProviderParameters): Promise<void> {
   try {
-    let meta = await getLyrics(providerParameters, "metadata");
-    if (meta && meta.album && meta.album.length > 0 && album !== meta.album) {
-      providerParameters.album = meta.album;
-    }
-    if (meta && meta.song && meta.song.length > 0 && song !== meta.song) {
-      providerParameters.song = meta.song;
-    }
-
-    if (meta && meta.artist && meta.artist.length > 0 && artist !== meta.artist) {
-      providerParameters.artist = meta.artist;
-    }
-
-    if (meta && meta.duration && duration !== meta.duration) {
-      providerParameters.duration = meta.duration;
-    }
+    const meta = await getLyrics(params, "metadata");
+    if (meta?.album) params.album = meta.album;
+    if (meta?.song) params.song = meta.song;
+    if (meta?.artist) params.artist = meta.artist;
+    if (meta?.duration) params.duration = meta.duration;
   } catch (err) {
     logCore(err);
   }
+}
 
-  for (let provider of providerPriority) {
-    if (signal.aborted) {
-      return;
-    }
+export async function preFetchLyrics(next: VideoMetadata, signal: AbortSignal): Promise<void> {
+  const prefetchStart = performance.now();
+  const song = next.title.trim();
+  const artist = normalizeArtist(next.artist);
+  const duration = Math.round(next.durationMs / 1000);
+  const album = (await getSongAlbum(next.id, signal)) || next.album;
+  if (signal.aborted || !song || !artist) return;
+
+  logCore("Prefetching for: ", song, artist);
+  const providerParameters: ProviderParameters = {
+    song,
+    artist,
+    duration,
+    videoId: next.id,
+    audioTrackData: null,
+    album,
+    sourceMap: newSourceMap(),
+    alwaysFetchMetadata: false,
+    signal,
+  };
+
+  await applyProviderMetadata(providerParameters);
+  for (const provider of providerPriority) {
+    if (signal.aborted) return;
+    if (provider === "yt-lyrics" || provider === "yt-captions") continue;
 
     try {
-      let sourceLyrics = await getLyrics(providerParameters, provider);
-
-      if (sourceLyrics && sourceLyrics.lyrics && sourceLyrics.lyrics.length > 0) {
-        break;
-      }
+      const result = await getLyrics(providerParameters, provider);
+      if (result?.lyrics?.length) break;
     } catch (err) {
       logCore(err);
     }

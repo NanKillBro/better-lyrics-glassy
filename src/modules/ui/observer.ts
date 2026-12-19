@@ -3,6 +3,7 @@ import {
   FULLSCREEN_BUTTON_SELECTOR,
   LYRICS_TAB_CLICKED_LOG,
   LYRICS_WRAPPER_ID,
+  PREFETCH_METADATA_WAIT_MS,
   SONG_SWITCHED_LOG,
   TAB_HEADER_CLASS,
   TAB_RENDERER_SELECTOR,
@@ -12,7 +13,13 @@ import { syncKaraoke, tickKaraoke } from "@modules/karaoke/karaokeView";
 import { isKaraokeActive } from "@modules/karaoke/state";
 import { refitPlayerPanel } from "@modules/ui/layout/playerRefit";
 import { preFetchLyrics } from "@modules/lyrics/lyrics";
-import { getArtworkMetadata, getSongAlbum, getSongMetadata } from "@modules/lyrics/requestSniffer/requestSniffer";
+import {
+  getArtworkMetadata,
+  getPrefetchSong,
+  getQueueVideoId,
+  getSongAlbum,
+  type VideoMetadata,
+} from "@modules/lyrics/requestSniffer/requestSniffer";
 import type { ThumbnailElement } from "@modules/lyrics/requestSniffer/NextResponse";
 import { onAutoSwitchEnabled, onFullScreenDisabled, wakeDockIdle } from "@modules/settings/settings";
 import { adjustLyricOffset, OFFSET_STEP, OFFSET_STEP_LARGE } from "@modules/ui/lyricsDock/offset";
@@ -412,6 +419,57 @@ export function lyricReloader(): void {
   }
 }
 
+let prefetch: {
+  videoId: string;
+  firstSeen: number;
+  next?: VideoMetadata;
+  controller?: AbortController;
+  artworkWarmed?: boolean;
+} | null = null;
+
+export function getPrefetchedNextSong(): VideoMetadata | null {
+  return prefetch?.next ?? null;
+}
+
+function updatePrefetch(detail: PlayerDetails): void {
+  const nextId = getQueueVideoId(detail.nextQueueItem);
+  if (prefetch && prefetch.videoId !== nextId) {
+    prefetch.controller?.abort();
+    prefetch = null;
+  }
+  if (!nextId || nextId === detail.videoId || !AppState.areLyricsLoaded) return;
+
+  if (!AppState.areLyricsTicking && !isLyricsWantedOffTab() && AppState.lastLoadedVideoId !== detail.videoId) return;
+  prefetch ??= { videoId: nextId, firstSeen: performance.now() };
+
+  if (prefetch.controller && (!AppState.isPictureInPictureOpen || prefetch.artworkWarmed)) return;
+
+  const fallback =
+    performance.now() - prefetch.firstSeen >= PREFETCH_METADATA_WAIT_MS ? detail.nextQueueItem : undefined;
+  const next = getPrefetchSong(nextId, fallback);
+  if (!next || !next.artist || next.id === detail.videoId || next.counterpartVideoId === detail.videoId) return;
+  prefetch.next = next;
+
+  if (AppState.isPictureInPictureOpen && !prefetch.artworkWarmed) {
+    if (AppState.isFastPipArtworkEnabled && AppState.lastVideoId) {
+      void preloadFastPipNextArtwork({
+        currentVideoId: AppState.lastVideoId,
+        prefetchedNext: next,
+        getArtworkMetadata,
+        isPipOpen: () => AppState.isPictureInPictureOpen,
+      });
+      prefetch.artworkWarmed = true;
+    } else if (next.thumbnail?.url) {
+      preloadArtwork(next.thumbnail.url);
+      prefetch.artworkWarmed = true;
+    }
+  }
+  if (prefetch.controller) return;
+  prefetch.controller = new AbortController();
+  preloadHighResThumbnail(next.smallThumbnail);
+  void preFetchLyrics(next, prefetch.controller.signal).catch(logError);
+}
+
 /**
  * Initializes the main player time event listener.
  * Handles video changes, lyric injection, and player state updates.
@@ -470,7 +528,8 @@ export function initializeLyrics(): void {
 
       AppState.queueLyricInjection = true;
       AppState.queueSongDetailsInjection = true;
-      AppState.hasPreloadedNextSong = false;
+      prefetch?.controller?.abort();
+      prefetch = null;
 
       metadataAbortController?.abort();
       const abortController = new AbortController();
@@ -534,52 +593,7 @@ export function initializeLyrics(): void {
       });
     }
 
-    // Ticking is the side panel's business, but this warms the next song's artwork and lyrics for
-    // whichever view is on screen, and the floating window is a view the side panel cannot see.
-    const isAnyViewShowingLyrics =
-      AppState.areLyricsTicking || AppState.isPictureInPictureOpen || AppState.isFullscreenWindowOpen;
-    if (isAnyViewShowingLyrics && AppState.areLyricsLoaded && !AppState.hasPreloadedNextSong) {
-      AppState.hasPreloadedNextSong = true;
-      logCore("Trying to preload next song");
-      getSongMetadata(AppState.lastVideoId).then(async data => {
-        if (data && data.nextVideoId) {
-          let next = await getSongMetadata(data.nextVideoId);
-          if ((!next || next.isVideo) && data.counterpartVideoId) {
-            // try to find the next counterpart
-            next = await getSongMetadata(data.counterpartVideoId).then(counterpart =>
-              counterpart?.nextVideoId ? getSongMetadata(counterpart.nextVideoId) : null
-            );
-          }
-
-          if (next) {
-            preloadHighResThumbnail(next.smallThumbnail);
-            // The floating window asks for a square crop, which is a different
-            // cache entry from the one above, so it needs warming separately.
-            if (AppState.isPictureInPictureOpen) {
-              if (AppState.isFastPipArtworkEnabled && AppState.lastVideoId) {
-                void preloadFastPipNextArtwork({
-                  currentVideoId: AppState.lastVideoId,
-                  prefetchedNext: next,
-                  getArtworkMetadata,
-                  isPipOpen: () => AppState.isPictureInPictureOpen,
-                });
-              } else if (next.thumbnail?.url) {
-                preloadArtwork(next.thumbnail.url);
-              }
-            }
-            await preFetchLyrics(
-              {
-                song: next.title,
-                artist: next.artist,
-                duration: String(Math.round(next.durationMs / 1000)),
-                videoId: next.id,
-              },
-              next.isVideo
-            );
-          }
-        }
-      });
-    }
+    updatePrefetch(detail);
 
     if (AppState.queueSongDetailsInjection && detail.song && detail.artist && document.getElementById("main-panel")) {
       AppState.queueSongDetailsInjection = false;

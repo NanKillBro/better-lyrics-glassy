@@ -163,10 +163,10 @@ function thumbnailUrlFor(videoId: string): string {
 
 async function resolveArtworkUrl(videoId: string): Promise<string> {
   const sniffed = await getArtworkMetadata(videoId);
-  if (sniffed?.thumbnail?.url) return getHighResImageUrl(sniffed.thumbnail);
+  if (sniffed?.thumbnail?.url) return getHighResImageUrl(sniffed.thumbnail.url);
 
   const ytImg = document.querySelector<HTMLImageElement>("#thumbnail>#img");
-  if (ytImg?.src) return getHighResImageUrl({ url: ytImg.src, width: 0, height: 0 });
+  if (ytImg?.src) return getHighResImageUrl(ytImg.src);
 
   return thumbnailUrlFor(videoId);
 }
@@ -1466,7 +1466,10 @@ function clearLyrics(): void {
   }
 }
 
+let preloadedThumbnail: HTMLImageElement | null = null;
 let albumArtLoadController: AbortController | null = null;
+let lastLoadedThumbnail: ThumbnailElement | null = null;
+let thumbnailWidth: ObserverHandle | null = null;
 
 export function reloadAlbumArt() {
   if (lastLoadedThumbnail) {
@@ -1474,14 +1477,14 @@ export function reloadAlbumArt() {
   }
 }
 
-let lastLoadedThumbnail: ThumbnailElement | null = null;
-let thumbnailWidth: ObserverHandle | null = null;
-
 export function getLastLoadedThumbnail(): ThumbnailElement | null {
   return lastLoadedThumbnail;
 }
 
 export function resetThumbnailState(): void {
+  albumArtLoadController?.abort();
+  thumbnailWidth?.destroy();
+  thumbnailWidth = null;
   lastLoadedThumbnail = null;
 }
 
@@ -1520,15 +1523,21 @@ function getContainerSize(): number {
   return containerSizeFor(measureWidth(document.getElementById("thumbnail")) ?? 0);
 }
 
-function getHighResImageUrl(smallThumbnail: ThumbnailElement) {
-  const containerSize = getContainerSize();
-  let url = smallThumbnail.url;
-  if (url && /w\d+-h\d+/.test(url)) {
-    url = url.replace(/w\d+-h\d+/, `w${containerSize}-h${containerSize}`);
-  } else {
-    url = url.replace(/\/(sd|hq|mq)?default\.jpg/, "/maxresdefault.jpg");
-  }
-  return url;
+function getHighResImageUrl(url: string, size = getContainerSize()): string {
+  if (/w\d+-h\d+/.test(url)) return url.replace(/w\d+-h\d+/, `w${size}-h${size}`);
+  return url.replace(/\/(sd|hq|mq)?default\.jpg/, "/maxresdefault.jpg");
+}
+
+function loadThumbnail(url: string): HTMLImageElement {
+  const image = new Image();
+  image.src = url;
+  return image;
+}
+
+export function preloadHighResThumbnail(smallThumbnail: ThumbnailElement): void {
+  const highRes = getHighResImageUrl(smallThumbnail.url);
+  console.info(`[Image] Preloading high-res thumbnail: ${highRes}`);
+  preloadedThumbnail = loadThumbnail(highRes);
 }
 
 const CROSSFADE_TIMEOUT_MS = 2000;
@@ -1561,9 +1570,10 @@ export function getNativeYtThumbnailUrl(): string | null {
 }
 
 export function addThumbnail(smallThumbnail: ThumbnailElement): void {
-  thumbnailWidth?.destroy();
+  const previousThumbnail = lastLoadedThumbnail;
+  resetThumbnailState();
+  lastLoadedThumbnail = smallThumbnail;
 
-  albumArtLoadController?.abort();
   const loadController = new AbortController();
   albumArtLoadController = loadController;
   const signal = loadController.signal;
@@ -1579,12 +1589,19 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
   // - "crossfade": Different thumbnail (song change) → demote old, create new, fade in
   const isReload =
     existingImg !== null &&
-    (smallThumbnail === lastLoadedThumbnail ||
-      (lastLoadedThumbnail !== null && smallThumbnail.url === lastLoadedThumbnail.url));
+    (smallThumbnail === previousThumbnail ||
+      (previousThumbnail !== null && smallThumbnail.url === previousThumbnail.url));
   const isCrossfade = existingImg !== null && existingImg.src !== "" && !isReload;
 
   const containerSize = getContainerSize();
-  const highResUrl = getHighResImageUrl(smallThumbnail);
+  const highResUrl = getHighResImageUrl(smallThumbnail.url, containerSize);
+  const ready = [existingImg, preloadedThumbnail]
+    .filter(
+      (image): image is HTMLImageElement =>
+        !!image?.complete && image.naturalWidth > 0 && getHighResImageUrl(image.src, containerSize) === highResUrl
+    )
+    .sort((a, b) => b.naturalWidth - a.naturalWidth)[0];
+  const fallbackUrl = ready && ready.naturalWidth > smallThumbnail.width ? ready.src : smallThumbnail.url;
   console.info(`[Image] Start addThumbnail | mode=${isReload ? "reload" : isCrossfade ? "crossfade" : "first"} | lowRes=${smallThumbnail.url} | highRes=${highResUrl}`);
 
   let imgElm: HTMLImageElement;
@@ -1630,17 +1647,14 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
     if (signal.aborted) return;
     console.info("[Image] 5000ms safety net timeout triggered");
     if (!imgElm.src) {
-      imgElm.src = smallThumbnail.url;
-      setBackgroundImage(smallThumbnail.url);
+      imgElm.src = fallbackUrl;
+      setBackgroundImage(fallbackUrl);
       lastLoadedThumbnail = smallThumbnail;
     }
     imgElm.style.transition = "none";
     imgElm.style.opacity = "1";
     cleanupOutgoingImages();
   }, CROSSFADE_FORCE_VISIBLE_MS);
-
-  const proxy = new Image();
-  proxy.src = highResUrl;
 
   // Called when we have a final src to display
   const applyImage = (src: string) => {
@@ -1652,7 +1666,7 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
     console.info(`[Image] applyImage called | src=${src}`);
 
     imgElm.classList.remove(HIDDEN_CLASS);
-    imgElm.src = src;
+    if (imgElm.src !== src) imgElm.src = src;
     setBackgroundImage(src, isCrossfade ? 1000 : 0);
     lastLoadedThumbnail = smallThumbnail;
 
@@ -1679,12 +1693,21 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
       () => document.getElementById("thumbnail"),
       width => {
         if (width === null || containerSizeFor(width) === containerSize) return;
-        thumbnailWidth?.destroy();
-        thumbnailWidth = null;
         reloadAlbumArt();
       }
     );
   };
+
+  if (ready && (ready.src === highResUrl || ready.naturalWidth >= containerSize)) {
+    console.info(`[Image] Reusing ready cover (width=${ready.naturalWidth}): ${ready.src}`);
+    applyImage(ready.src);
+    return;
+  }
+
+  const proxy =
+    preloadedThumbnail?.src === highResUrl && !preloadedThumbnail.complete
+      ? preloadedThumbnail
+      : loadThumbnail(highResUrl);
 
   // ── Load high-res image ──
   let resolved = false;
@@ -1692,13 +1715,18 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
   let highResUpgraded = false;
 
   // Helper to load fallback image fully before applying it
-  const loadAndApplyFallback = (fallbackUrl: string) => {
+  const loadAndApplyFallback = (targetFallbackUrl: string) => {
+    if (ready && targetFallbackUrl === ready.src) {
+      fallbackApplied = true;
+      applyImage(targetFallbackUrl);
+      return;
+    }
     const fallbackImg = new Image();
     const onFallbackReady = () => {
       if (signal.aborted || highResUpgraded) return;
       fallbackApplied = true;
-      console.info(`[Image] Fallback image loaded & verified: ${fallbackUrl}`);
-      applyImage(fallbackUrl);
+      console.info(`[Image] Fallback image loaded & verified: ${targetFallbackUrl}`);
+      applyImage(targetFallbackUrl);
     };
     if (fallbackImg.complete && fallbackImg.naturalWidth > 0) {
       onFallbackReady();
@@ -1707,10 +1735,10 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
     fallbackImg.onload = onFallbackReady;
     fallbackImg.onerror = () => {
       if (signal.aborted || highResUpgraded) return;
-      console.warn(`[Image] Fallback image failed to load: ${fallbackUrl}`);
-      applyImage(fallbackUrl);
+      console.warn(`[Image] Fallback image failed to load: ${targetFallbackUrl}`);
+      applyImage(targetFallbackUrl);
     };
-    fallbackImg.src = fallbackUrl;
+    fallbackImg.src = targetFallbackUrl;
     if (fallbackImg.complete && fallbackImg.naturalWidth > 0) {
       fallbackImg.onload = null;
       fallbackImg.onerror = null;
@@ -1728,8 +1756,8 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
   const onError = () => {
     if (signal.aborted || resolved) return;
     resolved = true;
-    console.info(`[Image] Proxy failed to load high-res (${proxy.src}), falling back to low-res: ${smallThumbnail.url}`);
-    loadAndApplyFallback(smallThumbnail.url);
+    console.info(`[Image] Proxy failed to load high-res (${proxy.src}), falling back: ${fallbackUrl}`);
+    loadAndApplyFallback(fallbackUrl);
   };
 
   // Fast path: image already in browser cache
@@ -1739,15 +1767,12 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
     return;
   }
 
-  // Attach handlers, then re-check for race condition
-  proxy.onload = onLoad;
-  proxy.onerror = onError;
+  proxy.addEventListener("load", onLoad, { once: true, signal });
+  proxy.addEventListener("error", onError, { once: true, signal });
 
-  // Race fix: image may have completed between setting src and attaching onload
+  // Race fix: image may have completed between checking complete and attaching listeners
   if (proxy.complete) {
     console.info(`[Image] Race condition check hit (complete=${proxy.complete}, width=${proxy.naturalWidth})`);
-    proxy.onload = null;
-    proxy.onerror = null;
     if (proxy.naturalWidth > 0) {
       onLoad();
     } else {
@@ -1756,35 +1781,31 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
     return;
   }
 
-  // Timeout: after 2s, show low-res and upgrade later when high-res arrives
+  // Timeout: after 2s, show fallback and upgrade later when high-res arrives
   setTimeout(() => {
     if (signal.aborted || resolved) return;
     resolved = true;
-    console.info(`[Image] 2000ms timeout reached before high-res loaded. Verifying and applying low-res fallback: ${smallThumbnail.url}`);
-    loadAndApplyFallback(smallThumbnail.url);
+    console.info(`[Image] 2000ms timeout reached before high-res loaded. Verifying and applying fallback: ${fallbackUrl}`);
+    loadAndApplyFallback(fallbackUrl);
 
     // If high-res loads after timeout, silently upgrade src
-    proxy.onload = () => {
-      if (signal.aborted || highResUpgraded) return;
-      highResUpgraded = true;
-      console.info(`[Image] Silent upgrade post-timeout: ${proxy.src}`);
-      if (fallbackApplied) {
-        imgElm.src = proxy.src;
-        setBackgroundImage(proxy.src);
-      } else {
-        // Upgrade won the race: fallback never showed, so do the full apply
-        applyImage(proxy.src);
-      }
-    };
-    proxy.onerror = null;
+    proxy.addEventListener(
+      "load",
+      () => {
+        if (signal.aborted || highResUpgraded) return;
+        highResUpgraded = true;
+        console.info(`[Image] Silent upgrade post-timeout: ${proxy.src}`);
+        if (fallbackApplied) {
+          imgElm.src = proxy.src;
+          setBackgroundImage(proxy.src);
+        } else {
+          // Upgrade won the race: fallback never showed, so do the full apply
+          applyImage(proxy.src);
+        }
+      },
+      { once: true, signal }
+    );
   }, CROSSFADE_TIMEOUT_MS);
-}
-
-export function preloadHighResThumbnail(smallThumbnail: ThumbnailElement) {
-  const highRes = getHighResImageUrl(smallThumbnail);
-  console.info(`[Image] Preloading high-res thumbnail: ${highRes}`);
-  const proxy = new Image();
-  proxy.src = highRes;
 }
 
 export function showYtThumbnail(): void {

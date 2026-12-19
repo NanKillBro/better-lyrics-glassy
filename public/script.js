@@ -4,6 +4,62 @@
  * animation tick across the MAIN/ISOLATED world boundary.
  */
 
+const primaryVideo = item =>
+  item?.playlistPanelVideoRenderer ??
+  item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer;
+
+function findNextQueueItem(queue, videoId) {
+  const index = queue?.getCurrentItemIndex?.();
+  if (!Number.isInteger(index) || index < 0) return undefined;
+  const items = queue.getItems?.();
+  const current = items?.[index];
+  const counterpart = current?.playlistPanelVideoWrapperRenderer?.counterpart?.[0];
+  if (
+    primaryVideo(current)?.videoId !== videoId &&
+    counterpart?.counterpartRenderer?.playlistPanelVideoRenderer?.videoId !== videoId
+  ) {
+    return undefined;
+  }
+
+  const next = items[index + 1];
+  if (primaryVideo(next)?.videoId) return next;
+  const state = queue.store?.getState?.()?.queue;
+  return state?.autoplay ? (state.automixItems?.[0] ?? null) : null;
+}
+
+const QUEUE_RECHECK_SECONDS = 5;
+const QUEUE_RETRY_MS = 1000;
+const MAX_QUEUE_ATTEMPTS = 3;
+
+export function createQueueReader(getQueue) {
+  let lastVideoId;
+  let wasNearEnd = false;
+  let nextItem;
+  let attemptsLeft = 0;
+  let retryAt = 0;
+
+  return (videoId, currentTime, duration, now) => {
+    const nearEnd = duration - currentTime <= QUEUE_RECHECK_SECONDS;
+    if (lastVideoId !== videoId || (nearEnd && !wasNearEnd)) {
+      lastVideoId = videoId;
+      attemptsLeft = MAX_QUEUE_ATTEMPTS;
+      retryAt = now;
+      nextItem = undefined;
+    }
+    wasNearEnd = nearEnd;
+    if (nextItem === undefined && attemptsLeft && now >= retryAt) {
+      attemptsLeft--;
+      retryAt = now + QUEUE_RETRY_MS;
+      try {
+        nextItem = findNextQueueItem(getQueue(), videoId);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    return nextItem ?? null;
+  };
+}
+
 /**
  * Extension.js content-script entrypoint. The framework mounts this function and
  * calls the returned cleanup before reinjecting an updated build.
@@ -41,6 +97,8 @@ export default function initializePlayerBridge() {
       style.removeProperty("--blyrics-video-aspect-ratio");
     }
   };
+
+  const readNextQueueItem = createQueueReader(() => document.querySelector("ytmusic-app")?.queue);
 
   const publishPlayerSnapshot = () => {
     const player = observedPlayer;
@@ -85,16 +143,19 @@ export default function initializePlayerBridge() {
           : undefined;
 
       const { isPlaying, isBuffering, isSeeking, isUiSeeking } = player.getPlayerStateObject();
+      const currentTime = player.getCurrentTime();
+      const browserTime = Date.now();
       document.dispatchEvent(
         new CustomEvent("blyrics-send-player-time", {
           detail: {
-            currentTime: player.getCurrentTime(),
+            currentTime,
             videoId: video_id,
+            nextQueueItem: readNextQueueItem(video_id, currentTime, duration, browserTime),
             song: title,
             artist: author,
             duration,
             audioTrackData: player.getAudioTrack(),
-            browserTime: Date.now(),
+            browserTime,
             isPlaying,
             playing: isPlaying && !isBuffering && !isSeeking && !isUiSeeking,
             playbackRate: observedVideoElement?.playbackRate ?? 1,

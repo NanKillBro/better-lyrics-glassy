@@ -8,7 +8,8 @@ import { AppState } from "@core/appState";
 import { versionedStylesheetUrl } from "@core/extensionStylesheet";
 import { t } from "@core/i18n";
 import { getStorage } from "@core/storage";
-import { getArtworkMetadata, getSongMetadata } from "@modules/lyrics/requestSniffer/requestSniffer";
+import { getArtworkMetadata } from "@modules/lyrics/requestSniffer/requestSniffer";
+import { getPrefetchedNextSong } from "@modules/ui/observer";
 import { requestAnimationLoopSync } from "@modules/ui/idleTickSuspension";
 import { resumeAllAutoscroll } from "@modules/ui/lyricsRenderer";
 import { rendererWasmDataUrl } from "@modules/ui/webglRendererWasm";
@@ -100,12 +101,15 @@ function markPictureInPictureOpened(): void {
   // will publish them until the next injection.
   publishPictureInPictureLyrics();
   if (AppState.isFastPipArtworkEnabled && AppState.lastVideoId) {
-    void preloadFastPipNextArtwork({
-      currentVideoId: AppState.lastVideoId,
-      getSongMetadata,
-      getArtworkMetadata,
-      isPipOpen: () => AppState.isPictureInPictureOpen,
-    });
+    const prefetchedNext = getPrefetchedNextSong();
+    if (prefetchedNext) {
+      void preloadFastPipNextArtwork({
+        currentVideoId: AppState.lastVideoId,
+        prefetchedNext,
+        getArtworkMetadata,
+        isPipOpen: () => AppState.isPictureInPictureOpen,
+      });
+    }
   }
 }
 

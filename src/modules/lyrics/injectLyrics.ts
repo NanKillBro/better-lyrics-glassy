@@ -30,6 +30,7 @@ import {
 } from "@modules/ui/dom";
 import { lyricsElementAdded, mainView } from "@modules/ui/mainLyricsView";
 import { requestAnimationLoopSync, shouldEnableMainLyricsTicking } from "@modules/ui/idleTickSuspension";
+import { readRendererMode } from "@modules/ui/rendererMode";
 import { disableNativeLyricsFocus } from "@modules/ui/nativeLyricsFocus";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
 import type { LineData } from "@braccato/core";
@@ -187,11 +188,7 @@ function injectLyrics(
   const noLyrics = lyrics[0].words === t("lyrics_notFound");
   setFullscreenNoLyricsState(noLyrics);
 
-  if (keepLoaderVisible) {
-    renderLoader(true);
-  } else {
-    flushLoader(allZero && !noLyrics);
-  }
+  if (keepLoaderVisible) renderLoader(true);
 
   const previousContainer = replacing ? mainView.container : null;
   const previousLines = new Set(replacing ? mainView.lines.map(line => line.lyricElement) : []);
@@ -266,6 +263,11 @@ function injectLyrics(
 
   AppState.areLyricsTicking = shouldEnableMainLyricsTicking(tabSelector);
   mainView.relayout();
+  if (!keepLoaderVisible) {
+    requestAnimationFrame(() => {
+      if (!isStale() && !signal?.aborted) flushLoader(allZero && !noLyrics);
+    });
+  }
   if (allZero) {
     logCore(SYNC_DISABLED_LOG);
   }
@@ -375,7 +377,7 @@ async function processBatchTranslationsAndRomanizations(
     }
   });
 
-  if (didInjectCachedContent) {
+  if (didInjectCachedContent && !readRendererMode(doc)) {
     lyricsElementAdded();
   }
 
@@ -412,7 +414,7 @@ async function processBatchTranslationsAndRomanizations(
             recordLyricDecoration(originalIndex, { romanization: result });
           }
         });
-        lyricsElementAdded();
+        if (!readRendererMode(doc)) lyricsElementAdded();
         publishSecondaryViews();
       })()
     );
@@ -447,7 +449,7 @@ async function processBatchTranslationsAndRomanizations(
             });
           }
         });
-        lyricsElementAdded();
+        if (!readRendererMode(doc)) lyricsElementAdded();
         publishSecondaryViews();
       })()
     );

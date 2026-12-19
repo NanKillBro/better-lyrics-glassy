@@ -279,7 +279,6 @@ function buildPanelDom(): { playerPage: HTMLElement; tab0: HTMLElement; tab1: HT
   AppState.isPictureInPictureOpen = false;
   AppState.lastVideoId = "vid1";
   AppState.lastVideoDetails = "Song Artist";
-  AppState.hasPreloadedNextSong = true;
   AppState.queueLyricInjection = false;
   AppState.queueSongDetailsInjection = false;
   AppState.areLyricsLoaded = true;
