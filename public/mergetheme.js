@@ -2253,12 +2253,13 @@ ytmusic-player-page:not([player-fullscreened]) .blyrics-no-lyrics-button-contain
 /* =========================================================
    GlassyUI - Side Panel Steering Chips Design
    ========================================================= */
+/* Never override display: Polymer <dom-if> hides inactive slots via inline style="display: none" and [should-hide-steering-chips] */
 ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips {
-  display: block !important;
   margin: 0 14px 10px 14px !important;
   padding: 7px 8px !important;
   height: auto !important;
   width: auto !important;
+  max-width: none !important;
   box-sizing: border-box !important;
   background: rgba(20, 20, 20, 0.2) !important;
   border-radius: 20px !important;
@@ -2277,6 +2278,9 @@ ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips > div.scroller {
 
 ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips #chips.ytmusic-chip-cloud-renderer {
   display: flex !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  width: 100% !important;
   align-items: center !important;
   gap: 4px !important;
   height: auto !important;
