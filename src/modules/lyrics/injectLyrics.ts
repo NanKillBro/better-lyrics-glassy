@@ -13,6 +13,7 @@ import { t } from "@core/i18n";
 import type { LyricSourceResultWithMeta } from "@modules/lyrics/lyrics";
 import type { LyricContributor, LyricPart } from "@modules/lyrics/providers/shared";
 import { createScriptClassifier, type ScriptClassifier } from "@modules/lyrics/nonLatinScript";
+import { cancelScheduledLoaderFlush, scheduleLoaderFlush } from "@modules/lyrics/loaderFlush";
 import {
   getRomanizationFromCache,
   getTranslationFromCache,
@@ -188,6 +189,7 @@ function injectLyrics(
   const noLyrics = lyrics[0].words === t("lyrics_notFound");
   setFullscreenNoLyricsState(noLyrics);
 
+  cancelScheduledLoaderFlush();
   if (keepLoaderVisible) renderLoader(true);
 
   const previousContainer = replacing ? mainView.container : null;
@@ -264,9 +266,9 @@ function injectLyrics(
   AppState.areLyricsTicking = shouldEnableMainLyricsTicking(tabSelector);
   mainView.relayout();
   if (!keepLoaderVisible) {
-    requestAnimationFrame(() => {
+    scheduleLoaderFlush(() => {
       if (!isStale() && !signal?.aborted) flushLoader(allZero && !noLyrics);
-    });
+    }, signal);
   }
   if (allZero) {
     logCore(SYNC_DISABLED_LOG);
