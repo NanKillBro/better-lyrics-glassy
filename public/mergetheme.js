@@ -2411,8 +2411,10 @@ ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips yt-icon.ytmusic-c
 }
 
 /* 2. Trạng thái mặc định của Item */
-ytmusic-player-queue-item {
-  display: flex !important;
+/* Scoped to ytmusic-player-queue (and no display:!important) so legacy DragListGroup's
+   body > dragger clone keeps inline position/margin/z-index/transform and inline display:none works. */
+ytmusic-player-queue ytmusic-player-queue-item {
+  display: flex;
   align-items: center !important;
   padding: 8px 12px !important;
   border-radius: 12px !important;
@@ -2432,7 +2434,7 @@ ytmusic-player-queue-item {
 }
 
 /* 3. Hover Item: NỔI LÊN (Scale & Shadow) thay vì lướt ngang */
-ytmusic-player-queue-item:hover {
+ytmusic-player-queue ytmusic-player-queue-item:hover {
   background: rgba(255, 255, 255, 0.12) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   transform: translateY(-2px) scale(1.02) !important; /* Scale và bay lên */
@@ -2440,12 +2442,12 @@ ytmusic-player-queue-item:hover {
   z-index: 5 !important;
 }
 
-html:not(.glassy-transparent-player) ytmusic-player-queue-item:hover {
+html:not(.glassy-transparent-player) ytmusic-player-queue ytmusic-player-queue-item:hover {
   backdrop-filter: saturate(110%) !important;
 }
 
 /* 4. Trạng thái đang phát (Playing/Selected): Khối nổi 3D, Gradient & Glow */
-ytmusic-player-queue-item[selected=""] {
+ytmusic-player-queue ytmusic-player-queue-item[selected=""] {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.1)) !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.2) !important;
@@ -2455,13 +2457,20 @@ ytmusic-player-queue-item[selected=""] {
   z-index: 4 !important;
 }
 
-html:not(.glassy-transparent-player) ytmusic-player-queue-item[selected=""] {
+html:not(.glassy-transparent-player) ytmusic-player-queue ytmusic-player-queue-item[selected=""] {
   backdrop-filter: saturate(120%) !important;
 }
 
-ytmusic-player-queue-item[selected=""]:hover {
+ytmusic-player-queue ytmusic-player-queue-item[selected=""]:hover {
   transform: translateY(-2px) scale(1.03) !important;
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05)) !important;
+}
+
+body > ytmusic-player-queue-item,
+body > ytmusic-playlist-panel-video-wrapper-renderer {
+  border-radius: 12px;
+  box-sizing: border-box;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 /* 5. Typography (Song Info) */
