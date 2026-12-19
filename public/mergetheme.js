@@ -2250,9 +2250,146 @@ ytmusic-player-page:not([player-fullscreened]) .blyrics-no-lyrics-button-contain
   padding-left: 18px;
 }
 
-/* Thêm padding trái cho dải phân loại (chips) ở up-next khi KHÔNG fullscreen */
-ytmusic-player-page:not([player-fullscreened]) ytmusic-chip-cloud-renderer#steering-chips {
-  padding-left: 18px;
+/* =========================================================
+   GlassyUI - Side Panel Steering Chips Design
+   ========================================================= */
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips {
+  display: block !important;
+  margin: 0 14px 10px 14px !important;
+  padding: 7px 8px !important;
+  height: auto !important;
+  width: auto !important;
+  box-sizing: border-box !important;
+  background: rgba(20, 20, 20, 0.2) !important;
+  border-radius: 20px !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3) !important;
+  overflow: hidden !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips[hidden] {
+  display: none !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips > div.scroller {
+  display: none !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips #chips.ytmusic-chip-cloud-renderer {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: auto !important;
+  padding: 0 24px 0 0 !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none !important;
+  scroll-padding-inline: 12px !important;
+  overscroll-behavior-x: contain !important;
+  mask-image: linear-gradient(
+    to right,
+    black 0,
+    black calc(100% - 28px),
+    transparent 100%
+  ) !important;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    black 0,
+    black calc(100% - 28px),
+    transparent 100%
+  ) !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips #chips.ytmusic-chip-cloud-renderer::-webkit-scrollbar {
+  display: none !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips ytmusic-chip-cloud-chip-renderer {
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  height: auto !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+/* Glass surface sits on .gradient-box so the global *:focus rule on <a> cannot strip border/shadow */
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips .gradient-box.ytmusic-chip-cloud-chip-renderer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border-radius: 12px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+  cursor: pointer !important;
+  transition:
+    background 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips ytmusic-chip-cloud-chip-renderer:hover .gradient-box.ytmusic-chip-cloud-chip-renderer {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips ytmusic-chip-cloud-chip-renderer[is-selected] .gradient-box.ytmusic-chip-cloud-chip-renderer {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips ytmusic-chip-cloud-chip-renderer[is-selected]:hover .gradient-box.ytmusic-chip-cloud-chip-renderer {
+  background: rgba(255, 255, 255, 0.15) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips a.yt-simple-endpoint.ytmusic-chip-cloud-chip-renderer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  height: 100% !important;
+  padding: 0 14px !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: inherit !important;
+  box-shadow: none !important;
+  color: rgba(255, 255, 255, 0.6) !important;
+  text-decoration: none !important;
+  transition: color 0.2s ease !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips ytmusic-chip-cloud-chip-renderer:hover a.yt-simple-endpoint.ytmusic-chip-cloud-chip-renderer {
+  color: #ffffff !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips ytmusic-chip-cloud-chip-renderer[is-selected] a.yt-simple-endpoint.ytmusic-chip-cloud-chip-renderer {
+  color: rgba(255, 255, 255, 0.95) !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips .text.ytmusic-chip-cloud-chip-renderer {
+  margin: 0 !important;
+  color: inherit !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.2px !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  transition: color 0.2s ease !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips ytmusic-chip-cloud-chip-renderer[is-selected] .text.ytmusic-chip-cloud-chip-renderer {
+  color: rgba(255, 255, 255, 0.95) !important;
+  font-weight: 600 !important;
+}
+
+ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips yt-icon.ytmusic-chip-cloud-chip-renderer {
+  color: inherit !important;
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
 }
 
 /* =========================================================
@@ -2265,7 +2402,12 @@ ytmusic-player-page:not([player-fullscreened]) ytmusic-chip-cloud-renderer#steer
   flex-direction: column !important;
   padding: 8px 6px !important;
   border-radius: 20px !important;
-  overflow-y: overlay !important;
+  overflow: visible !important;
+}
+
+#contents.ytmusic-player-queue > ytmusic-playlist-panel-video-wrapper-renderer,
+#automix-contents.ytmusic-player-queue > ytmusic-playlist-panel-video-wrapper-renderer {
+  overflow-clip-margin: 32px !important;
 }
 
 /* 2. Trạng thái mặc định của Item */
@@ -2275,35 +2417,46 @@ ytmusic-player-queue-item {
   padding: 8px 12px !important;
   border-radius: 12px !important;
   background: transparent !important;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
+  transition:
+    background 0.25s cubic-bezier(0.25, 0.8, 0.25, 1),
+    border-color 0.25s cubic-bezier(0.25, 0.8, 0.25, 1),
+    box-shadow 0.25s cubic-bezier(0.25, 0.8, 0.25, 1),
+    transform 0.25s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
   cursor: pointer !important;
   border: 1px solid transparent !important;
   margin: 4px 20px !important; /* Đảm bảo an toàn 2 bên ở mọi mục */
   box-sizing: border-box !important;
   position: relative !important;
   z-index: 1 !important;
+  overflow-clip-margin: 32px !important;
 }
 
 /* 3. Hover Item: NỔI LÊN (Scale & Shadow) thay vì lướt ngang */
 ytmusic-player-queue-item:hover {
   background: rgba(255, 255, 255, 0.12) !important;
-  backdrop-filter: saturate(110%) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   transform: translateY(-2px) scale(1.02) !important; /* Scale và bay lên */
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25) !important;
   z-index: 5 !important;
 }
 
+html:not(.glassy-transparent-player) ytmusic-player-queue-item:hover {
+  backdrop-filter: saturate(110%) !important;
+}
+
 /* 4. Trạng thái đang phát (Playing/Selected): Khối nổi 3D, Gradient & Glow */
 ytmusic-player-queue-item[selected=""] {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.1)) !important;
-  backdrop-filter: saturate(120%) !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.2) !important;
   transform: scale(1.02) !important;
   margin-top: 6px !important;
   margin-bottom: 10px !important;
   z-index: 4 !important;
+}
+
+html:not(.glassy-transparent-player) ytmusic-player-queue-item[selected=""] {
+  backdrop-filter: saturate(120%) !important;
 }
 
 ytmusic-player-queue-item[selected=""]:hover {
@@ -2347,10 +2500,15 @@ ytmusic-queue-header-renderer {
   margin: 12px 14px 12px 14px !important;
   padding: 16px 20px !important;
   background: rgba(20, 20, 20, 0.2) !important;
-  backdrop-filter: saturate(180%) !important;
   border-radius: 20px !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3) !important;
+}
+
+html:not(.glassy-transparent-player) ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips,
+html:not(.glassy-transparent-player) ytmusic-queue-header-renderer,
+html:not(.glassy-transparent-player) .autoplay.ytmusic-tab-renderer {
+  backdrop-filter: saturate(180%) !important;
 }
 
 ytmusic-queue-header-renderer .container-name.ytmusic-queue-header-renderer {
@@ -2421,7 +2579,6 @@ ytmusic-queue-header-renderer .text.ytmusic-chip-cloud-chip-renderer {
   margin: 12px 14px 12px 14px !important;
   padding: 16px 20px !important;
   background: rgba(20, 20, 20, 0.2) !important;
-  backdrop-filter: saturate(180%) !important;
   border-radius: 20px !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3) !important;
