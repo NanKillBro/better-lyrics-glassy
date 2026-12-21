@@ -389,11 +389,32 @@ function buildPanelDom(): { playerPage: HTMLElement; tab0: HTMLElement; tab1: HT
     );
     assert.equal(countLoopTimers(), 0, "cancels 20ms timer when playback pauses");
 
-    // Toggle OFF while paused -> restarts permanent upstream 20ms timer
+    // Toggle OFF while paused -> v3.2 event-driven playback stays idle while paused
     AppState.isIdleTickSuspensionEnabled = false;
     const { requestAnimationLoopSync } = await import("@modules/ui/idleTickSuspension");
     requestAnimationLoopSync();
-    assert.equal(countLoopTimers(), 1, "toggling OFF restores permanent 20ms timer");
+    assert.equal(countLoopTimers(), 0, "toggling OFF while paused stays idle under v3.2 event-driven loop");
+
+    // Playing while player page is collapsed with toggle OFF -> schedules 20ms timer (no visibility suspension)
+    playerPage.setAttribute("player-ui-state", "MINIPLAYER");
+    doc.dispatchEvent(
+      new window.CustomEvent("blyrics-send-player-time", {
+        detail: {
+          currentTime: 13,
+          videoId: "vid1",
+          song: "Song",
+          artist: "Artist",
+          duration: "200",
+          audioTrackData: null,
+          browserTime: Date.now(),
+          isPlaying: true,
+          playing: true,
+          playbackRate: 1,
+          contentRect: { width: 800, height: 600 },
+        },
+      })
+    );
+    assert.equal(countLoopTimers(), 1, "toggling OFF restores 20ms timer when playing while collapsed");
   } finally {
     mainView.clear();
     window.setTimeout = origSetTimeout;

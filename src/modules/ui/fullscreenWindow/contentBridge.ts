@@ -1,8 +1,8 @@
 import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
 import { PLAYER_CONTROL_EVENT, PLAYER_TIME_EVENT, SEEK_EVENT } from "@constants";
 import { AppState } from "@core/appState";
+import { playbackTheme } from "@core/lyricsTheme/program";
 import { logCore } from "@core/logger";
-import { ensureLetterWaveSetting } from "@modules/settings/letterWave";
 import { setVideoQualityBoost } from "@modules/settings/videoQuality";
 import {
   FULLSCREEN_WINDOW_CHANNEL,
@@ -152,7 +152,7 @@ function readMergeTheme(): string {
 }
 
 function readTheme(): string {
-  return ensureLetterWaveSetting(document.getElementById(CUSTOM_THEME_STYLE_ID)?.textContent ?? "");
+  return document.getElementById(CUSTOM_THEME_STYLE_ID)?.textContent ?? "";
 }
 
 function buildSnapshotFromRaw(): FullscreenPlaybackSnapshot | null {
@@ -160,7 +160,7 @@ function buildSnapshotFromRaw(): FullscreenPlaybackSnapshot | null {
   return {
     currentTimeS: rawTimeS,
     durationS: rawDurationS,
-    playbackRate: AppState.playbackRate || 1,
+    playbackRate: AppState.playbackSnapshot?.playbackRate ?? 1,
     isPlaying: rawIsPlaying,
     wallTime: rawWallTime,
   };
@@ -175,7 +175,7 @@ function buildSnapshot(detail: {
   return {
     currentTimeS: Number(detail.currentTime) || 0,
     durationS: Number(detail.duration) || 0,
-    playbackRate: AppState.playbackRate || 1,
+    playbackRate: AppState.playbackSnapshot?.playbackRate ?? 1,
     isPlaying: detail.playing === true,
     wallTime: typeof detail.browserTime === "number" ? detail.browserTime : Date.now(),
   };
@@ -674,6 +674,7 @@ function attach(): void {
         lineOffsetTrim: AppState.lineOffsetTrim,
         passiveScrollEnabled: AppState.isPassiveScrollEnabled,
         suppressZeroTimeUntil: AppState.suppressZeroTime,
+        theme: playbackTheme,
       } satisfies FullscreenLyricsPayload)
     : null;
 

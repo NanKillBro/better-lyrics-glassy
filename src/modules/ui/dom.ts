@@ -5,7 +5,6 @@ import {
   DISCORD_LOGO_SRC,
   DOCK_CLASS,
   DOCK_DEFAULT_POSITION,
-  FONT_LINK,
   FOOTER_CLASS,
   FOOTER_NOT_VISIBLE_LOG,
   GENIUS_LOGO_SRC,
@@ -22,7 +21,6 @@ import {
   LYRICS_WRAPPER_CREATED_LOG,
   LYRICS_WRAPPER_ID,
   NO_LYRICS_TEXT_SELECTOR,
-  NOTO_SANS_UNIVERSAL_LINK,
   PLAYER_BAR_SELECTOR,
   PROVIDER_CONFIGS,
   ROMANIZED_LYRICS_CLASS,
@@ -58,7 +56,12 @@ import {
   type FullscreenControlsHandle,
   wrapSongInfoWithActions,
 } from "@modules/ui/playerControls/fullscreenControls";
-import { activateBylineLink, getBylineLinks, observeByline } from "@modules/ui/playerControls/playerBarControls";
+import {
+  activateBylineLink,
+  getBylineLinks,
+  isPrimaryPlayerAdPlaying,
+  observeByline,
+} from "@modules/ui/playerControls/playerBarControls";
 import type { PlaybackSnapshot } from "@modules/ui/playerControls/playhead";
 import { getResumeScrollElement } from "@modules/ui/resumeScrollButton";
 import { getRequest, setRequest } from "@modules/unison/lyricsRequestTracker";
@@ -70,7 +73,7 @@ import { requestLyrics } from "@modules/unison/unisonApi";
 import { reflow, toMs } from "@braccato/core/util";
 import { generatePetName } from "@/core/keyIdentity";
 import { byId, deleteVote, type UnisonData, vote } from "../lyrics/providers/unison";
-import { buildControlsSegment, buildSourceSlot, closeSourceMenu } from "./lyricsDock/controls";
+import { buildControlsSegment, buildSourceSlot, closeSourceMenu, getOpenSourceMenu } from "./lyricsDock/controls";
 import { parseSvgString, syncTypeColors, syncTypeIcons } from "./lyricsDock/icons";
 import { loadSavedOffset } from "./lyricsDock/offset";
 import { scrollEventHandler } from "./observer";
@@ -479,7 +482,7 @@ function showPlayerBarOnDockHover(): void {
   dockHoverActive = true;
   ensureLayoutAttrObserver();
   const layout = document.getElementById("layout");
-  if (layout?.hasAttribute("player-fullscreened")) {
+  if (layout?.hasAttribute("player-fullscreened") && layout.getAttribute("show-fullscreen-controls") !== "") {
     layout.setAttribute("show-fullscreen-controls", "");
   }
 }
@@ -695,7 +698,7 @@ function setDockNear(inner: HTMLElement, near: boolean): void {
       clearTimeout(dockLeaveTimer);
       dockLeaveTimer = null;
     }
-    inner.classList.add(DOCK_EXPANDED_CLASS);
+    if (!inner.classList.contains(DOCK_EXPANDED_CLASS)) inner.classList.add(DOCK_EXPANDED_CLASS);
   } else if (inner.classList.contains(DOCK_EXPANDED_CLASS) && !dockLeaveTimer) {
     dockLeaveTimer = setTimeout(() => {
       dockLeaveTimer = null;
@@ -718,6 +721,7 @@ function setPlayerBarShown(shown: boolean): void {
     }, PLAYER_BAR_HIDE_DELAY);
   }
 }
+
 
 // Pre-expands the dock when the cursor comes near, so the controls have settled into
 // their revealed positions before the pointer reaches them, and keeps the player bar
@@ -1338,8 +1342,7 @@ export function isLoaderActive(): boolean {
  */
 export function isAdPlaying(): boolean {
   if (!AppState.isAdCheckEnabled) return false;
-  const playerBar = document.querySelector(PLAYER_BAR_SELECTOR);
-  return playerBar?.hasAttribute(AD_PLAYING_ATTR) ?? false;
+  return isPrimaryPlayerAdPlaying(document);
 }
 
 export function disposeAdObserver(): void {
@@ -1901,14 +1904,6 @@ export async function injectHeadTags(): Promise<void> {
     imagePreload.as = "image";
     imagePreload.href = imgURL;
     document.head.appendChild(imagePreload);
-  }
-
-  for (const href of [FONT_LINK, NOTO_SANS_UNIVERSAL_LINK]) {
-    if (document.head.querySelector(`link[rel="stylesheet"][href="${href}"]`)) continue;
-    const fontLink = document.createElement("link");
-    fontLink.href = href;
-    fontLink.rel = "stylesheet";
-    document.head.appendChild(fontLink);
   }
 
   const cssFiles = ["css/ytmusic/index.css", "css/blyrics/index.css", "css/themesong.css"];

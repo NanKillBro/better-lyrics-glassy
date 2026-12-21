@@ -16,7 +16,7 @@
 		<nav id="navbar">
 			<h1>
 				<img src="/images/icons/icon-48.png" alt="Better Lyrics" width="24" height="24">
-				<div class="heading">Better Lyrics Glassy <span id="app-version">3.1.0-canary 2</span></div>
+				<div class="heading">Better Lyrics Glassy <span id="app-version">3.2.0-canary 1</span></div>
 			</h1>
 			<div class="nav-container">
 				<a class="ui-button ui-button--header ui-button--icon" href="https://github.com/NanKillBro/better-lyrics-glassy" target="_blank">
@@ -105,6 +105,12 @@
 					</div>
 					<div class="ui-card__body">
 						<div class="ui-panel" data-panel="lyrics">
+							<div id="renderer-compatibility" class="ui-callout ui-callout--warning" role="status" hidden="">
+								<div class="ui-callout__body">
+									<p class="ui-callout__title">__MSG_options_display_webglTitle__</p>
+									<p class="ui-callout__text">__MSG_options_display_webglHint__</p>
+								</div>
+							</div>
 							<div class="ui-row">
 								<span class="ui-row__label" id="isPassiveScrollEnabled-label">__MSG_options_display_passiveScroll__</span>
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isPassiveScrollEnabled" aria-labelledby="isPassiveScrollEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
@@ -215,14 +221,6 @@
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isStylizedAnimationsEnabled" aria-labelledby="isStylizedAnimationsEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
 							</div>
 							<div class="ui-row">
-								<span class="ui-row__label">
-									<span id="letterWaveLabel">__MSG_options_display_letterWave__</span>
-									<span class="ui-badge ui-badge--warning">__MSG_options_display_letterWaveBadge__</span>
-									<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_letterWaveTooltip__ __MSG_options_display_letterWaveTooltipStates__" aria-label="__MSG_options_display_letterWaveTooltip__ __MSG_options_display_letterWaveTooltipStates__">?</span>
-								</span>
-								<button type="button" class="ui-switch ui-switch--tri" id="letterWaveSwitch" data-state="off" role="slider" aria-labelledby="letterWaveLabel" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0"></button>
-							</div>
-							<div class="ui-row">
 								<span class="ui-row__label" id="isLyricsBlurDisabled-label">__MSG_options_display_unblurLyrics__<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_unblurLyricsTooltip__" aria-label="__MSG_options_display_unblurLyricsTooltip__">?</span></span>
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isLyricsBlurDisabled" aria-labelledby="isLyricsBlurDisabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
 							</div>
@@ -255,7 +253,7 @@
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isFastPipArtworkEnabled" aria-labelledby="isFastPipArtworkEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
 							</div>
 							<div class="ui-row">
-								<span class="ui-row__label" id="isWebglLyricsEnabled-label">WebGL lyrics (beta)<span class="setting-help" tabindex="0" data-tooltip="Switches to @braccato/core 2.0 WebGL2 canvas rendering with built-in smooth scrolling. Off by default, keeping @braccato/core 1.20.0 DOM rendering with GlassyFlow, ambient glow, and per-syllable wobble." aria-label="Switches to @braccato/core 2.0 WebGL2 canvas rendering with built-in smooth scrolling. Off by default, keeping @braccato/core 1.20.0 DOM rendering with GlassyFlow, ambient glow, and per-syllable wobble.">?</span></span>
+								<span class="ui-row__label" id="isWebglLyricsEnabled-label">GPU lyrics (WebGPU / WebGL2, beta)<span class="setting-help" tabindex="0" data-tooltip="Switches to @braccato/core 2.0 Rust/wgpu rendering (WebGPU primary with automatic WebGL2 fallback) and Rics @lyrics themes. Off by default, keeping braccato-core-glassy DOM rendering with GlassyFlow, Active Reveal, ambient glow, and per-syllable wobble." aria-label="Switches to @braccato/core 2.0 Rust/wgpu rendering (WebGPU primary with automatic WebGL2 fallback) and Rics @lyrics themes. Off by default, keeping braccato-core-glassy DOM rendering with GlassyFlow, Active Reveal, ambient glow, and per-syllable wobble.">?</span></span>
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isWebglLyricsEnabled" aria-labelledby="isWebglLyricsEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
 							</div>
 							<div class="ui-row">

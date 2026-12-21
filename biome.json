@@ -3,6 +3,7 @@
   "files": {
     "includes": [
       "**/*.js",
+      "tooling/{bl,prepare,live,rendererFiles}.mjs",
       "**/*.ts",
       "**/*.jsx",
       "**/*.tsx",
@@ -11,6 +12,8 @@
       "!**/dist",
       "!**/node_modules",
       "!**/vendor",
+      "!theme-compiler/pkg/**",
+      "!theme-compiler/target/**",
       "!**/.claude",
       "!**/docs",
       "!www/.next/**/*",

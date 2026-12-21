@@ -1,0 +1,140 @@
+@lyrics {
+  panel {
+    content-left: 20px;
+    content-right: 20px;
+  }
+
+  @keyframes lift {
+    from { translate-y: 0; easing: ease-in-out; }
+    40% { translate-y: -0.05em; easing: ease-out; }
+    to { translate-y: -0.02em; }
+  }
+
+  @keyframes swell {
+    from { scale: 1; easing: ease-in-out; }
+    40% { scale: 1.11; easing: ease-out; }
+    to { scale: 1; }
+  }
+
+  line {
+    font-family: "Verdana", "Noto Sans", sans-serif;
+    font-size: 45px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.4);
+    gap: 30px;
+    scale: 0.95;
+    transition: 1.3s ease;
+    enter-easing: ease;
+    exit-easing: ease-out;
+    browsing-opacity: 1;
+    browsing-blur: 0px;
+    browsing-duration: 0.4s;
+    browsing-easing: ease;
+    browsing-blur-duration: 0.4s;
+    browsing-blur-easing: ease;
+
+    focus {
+      before {
+        opacity: 1 0.2;
+        blur: 0 6px;
+        opacity-easing: ease-out;
+        filter-easing: ease-out;
+      }
+
+      after {
+        opacity: 1 0.2;
+        blur: 0 2px 3.5px 5px 6.5px 8px 9.5px;
+        opacity-easing: ease-out;
+        filter-easing: ease-out;
+      }
+    }
+  }
+
+  line:active {
+    color: white;
+    scale: 1.02;
+    text-shadow: 0 0 5px rgba(255, 255, 255, 0.45);
+  }
+
+  line:hover {
+    opacity: 1;
+    blur: 0px;
+    scale: 1.02;
+  }
+
+  word {
+    fill: white;
+    text-shadow: 0 0 5px rgba(255, 255, 255, 0.2);
+    wobble-scope: syllable;
+    wobble-easing: linear(0, 0.0171 1.563%, 0.0511 3.125%, 0.0807 4.688%, 0.1003 6.25%, 0.1127 7.813%, 0.1201 9.375%, 0.1239 10.938%, 0.125 12.5%, 0.75 75%, 1);
+  }
+
+  letter {
+    animation: lift, swell when(syllable.duration > 1500);
+    animation-timeline:
+      (syllable.elapsed - min(highlight.start, highlight.end - 360 * (highlight.duration > 0)))
+      / max(900, highlight.duration / 0.4);
+  }
+
+  translation {
+    font-size: 18px;
+    font-weight: 400;
+    color: #dddddd;
+    margin: 10px 0 0;
+  }
+
+  romanization {
+    font-size: 15px;
+    color: #dddddd;
+    opacity: 0.8;
+    margin: 10px 0 0;
+  }
+
+  credits {
+    fade-duration: 0.7s;
+  }
+
+  when fullscreen {
+    line {
+      focus {
+        before {
+          opacity: 1 0;
+          blur: 0 5px;
+        }
+      }
+    }
+  }
+
+  when none {
+    line {
+      scale: 1;
+      focus {
+        before {
+          opacity: 1;
+          blur: 0;
+        }
+        after {
+          opacity: 1;
+          blur: 0;
+        }
+      }
+    }
+  }
+
+  when max-width(1000px) {
+    line {
+      font-size: 35px;
+    }
+  }
+
+  when max-width(615px) {
+    line {
+      font-size: 20px;
+    }
+
+    translation {
+      font-size: 15px;
+    }
+  }
+}

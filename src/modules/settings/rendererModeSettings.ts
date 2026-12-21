@@ -1,6 +1,7 @@
 import { AppState, reloadLyrics } from "@core/appState";
 import { versionedStylesheetUrl } from "@core/extensionStylesheet";
 import { rebuildKaraoke } from "@modules/karaoke/karaokeView";
+import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
 import {
   LEGACY_RENDERER_CSS_PATH,
   LEGACY_RENDERER_STYLE_ID,
@@ -15,7 +16,10 @@ let rendererModeGeneration = 0;
  * Applies WebGL mode attribute and legacy stylesheet state to `doc` using extension URLs.
  */
 export async function syncRendererModeDocument(doc: Document, webgl: boolean): Promise<void> {
-  await syncRendererModeStylesheets(doc, webgl, versionedStylesheetUrl(LEGACY_RENDERER_CSS_PATH));
+  await Promise.all([
+    syncRendererModeStylesheets(doc, webgl, versionedStylesheetUrl(LEGACY_RENDERER_CSS_PATH)),
+    webgl ? loadLyricsRenderer() : Promise.resolve(),
+  ]);
 }
 
 /**

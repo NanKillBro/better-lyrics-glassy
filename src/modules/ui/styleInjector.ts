@@ -1,6 +1,9 @@
 import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
 import { reloadLyrics } from "@core/appState";
 import { decompressString, isCompressed } from "@core/compression";
+import { logCore, logError } from "@core/logger";
+import { compileForPlayback, glassyTheme } from "@core/lyricsTheme/defaults";
+import { type PlaybackTheme, playbackTheme, setPlaybackTheme } from "@core/lyricsTheme/program";
 import {
   compileRicsToStyles,
   getAppliedStoreThemeId,
@@ -9,51 +12,59 @@ import {
   loadChunkedStyles,
 } from "@core/storage";
 import { applyKaraokeTheme } from "@modules/karaoke/karaokeView";
-import { mainView } from "./mainLyricsView";
+import { refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
+import { mainView } from "@modules/ui/mainLyricsView";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
-import { logCore, logError } from "@core/logger";
-import {
-  migrateLetterWavePref,
-  withLetterWaveSetting,
-  type LetterWavePref,
-} from "@modules/settings/letterWave";
+import { applyThemeTransitions } from "@modules/ui/themeTransitions";
+
+const DISABLE_STYLIZED_ANIMATIONS_ATTR = "blyrics-disable-stylized-animations";
 
 let hasSubscribedToStyles = false;
-let letterWavePref: LetterWavePref = "off";
-let appliedThemeCss = "";
+let revision = 0;
 
 function isGlassyMergeThemeActive(activePearTheme?: string): boolean {
   return (
     activePearTheme === "glassy-merge-theme" ||
-    (activePearTheme !== "better-lyrics-theme" &&
-      document.getElementById("force-nankill-skibidi-theme") !== null)
+    (activePearTheme !== "better-lyrics-theme" && document.getElementById("force-nankill-skibidi-theme") !== null)
   );
 }
 
-function syncCustomThemeStyleElement(themeCss: string): void {
-  let styleElement = document.getElementById(CUSTOM_THEME_STYLE_ID) as HTMLStyleElement | null;
-  if (!styleElement) {
-    styleElement = document.createElement("style");
-    styleElement.id = CUSTOM_THEME_STYLE_ID;
-    document.head.appendChild(styleElement);
-  }
-  if (styleElement.textContent !== themeCss) {
-    styleElement.textContent = themeCss;
+export async function applyThemeSource(source: string): Promise<void> {
+  const current = ++revision;
+  const theme = await compileForPlayback(source, compileRicsToStyles);
+  if (current === revision && theme) applyCustomStyles({ ...theme, stylized: playbackTheme.stylized });
+}
+
+function applyGlassyBuiltInTheme(): void {
+  ++revision;
+  applyCustomStyles({ css: "", rules: glassyTheme.rules, stylized: playbackTheme.stylized });
+}
+
+export function setStylizedAnimations(enabled: boolean): void {
+  document.documentElement.toggleAttribute(DISABLE_STYLIZED_ANIMATIONS_ATTR, !enabled);
+  if (enabled !== (playbackTheme.stylized ?? true)) {
+    applyCustomStyles({ ...playbackTheme, stylized: enabled });
   }
 }
 
-/**
- * Hands a compiled theme to the side panel's view, which parses the `blyrics-*` config out of it,
- * applies the stylesheet to this document and reports whether the lines have to be built again.
- * Everything before this point is the extension's: where the theme was stored, whether it was
- * compressed, and compiling the RICS source it is written in.
- */
-export function applyCustomStyles(css: string): void {
-  const themeCss = withLetterWaveSetting(css, letterWavePref);
-  appliedThemeCss = themeCss;
-  syncCustomThemeStyleElement(themeCss);
-  const needsLyricReload = mainView.setTheme(themeCss);
-  applyKaraokeTheme(themeCss);
+function applyCustomStyles(theme: PlaybackTheme): void {
+  const { css, rules } = theme;
+  setPlaybackTheme(theme);
+  applyThemeTransitions(css);
+  if (!mainView.renderer) {
+    let style = document.getElementById(CUSTOM_THEME_STYLE_ID);
+    if (!style) {
+      style = document.createElement("style");
+      style.id = CUSTOM_THEME_STYLE_ID;
+      document.head.appendChild(style);
+    }
+    if (style.textContent !== css) {
+      style.textContent = css;
+    }
+  }
+  const needsLyricReload = mainView.applyProgram(theme);
+  applyKaraokeTheme(theme);
+  refreshInstrumentalFilter({ rules });
   publishSecondaryViews();
 
   if (needsLyricReload) {
@@ -62,8 +73,8 @@ export function applyCustomStyles(css: string): void {
 }
 
 export function refreshAppliedTheme(): void {
-  if (!appliedThemeCss) return;
-  if (mainView.setTheme(appliedThemeCss)) {
+  if (!playbackTheme.css && !playbackTheme.rules.length) return;
+  if (mainView.applyProgram(playbackTheme)) {
     reloadLyrics();
   }
 }
@@ -80,13 +91,11 @@ function decompressStyles(css: string): string {
   return decompressString(css);
 }
 
-export async function getAndApplyCustomStyles(retryContext?: { attempt: number; maxAttempts: number; delays: number[] }): Promise<void> {
-  const raw = await getSyncStorage<{ letterWavePref?: string; isLetterWaveEnabled?: boolean }>([
-    "letterWavePref",
-    "isLetterWaveEnabled",
-  ]);
-  letterWavePref = migrateLetterWavePref(raw);
-
+export async function getAndApplyCustomStyles(retryContext?: {
+  attempt: number;
+  maxAttempts: number;
+  delays: number[];
+}): Promise<void> {
   try {
     const syncData = await getSyncStorage<CSSStorageData & { activePearTheme?: string }>([
       "cssStorageType",
@@ -96,7 +105,7 @@ export async function getAndApplyCustomStyles(retryContext?: { attempt: number; 
     ]);
 
     if (isGlassyMergeThemeActive(syncData.activePearTheme)) {
-      applyCustomStyles("");
+      applyGlassyBuiltInTheme();
       return;
     }
 
@@ -119,20 +128,18 @@ export async function getAndApplyCustomStyles(retryContext?: { attempt: number; 
       if (compressed || isCompressed(css)) {
         css = decompressStyles(css);
       }
-      applyCustomStyles(compileRicsToStyles(css));
-      return; // Successfully applied, no retry needed
+      await applyThemeSource(css);
+      return;
     }
 
-    // Apply current letterWavePref immediately even before retries complete
-    applyCustomStyles("");
+    await applyThemeSource("");
 
-    // No CSS found - schedule retry if we have attempts remaining
     if (retryContext && retryContext.attempt < retryContext.maxAttempts) {
       const nextAttempt = retryContext.attempt + 1;
       const delay = retryContext.delays[retryContext.attempt] || 5000;
       logCore(`No custom CSS found (attempt ${retryContext.attempt + 1}/${retryContext.maxAttempts}), retrying in ${delay}ms`);
       setTimeout(() => {
-        getAndApplyCustomStyles({ ...retryContext, attempt: nextAttempt });
+        void getAndApplyCustomStyles({ ...retryContext, attempt: nextAttempt });
       }, delay);
     }
   } catch (error) {
@@ -140,7 +147,7 @@ export async function getAndApplyCustomStyles(retryContext?: { attempt: number; 
     try {
       const { activePearTheme } = await getLocalStorage<{ activePearTheme?: string }>(["activePearTheme"]);
       if (isGlassyMergeThemeActive(activePearTheme)) {
-        applyCustomStyles("");
+        applyGlassyBuiltInTheme();
         return;
       }
 
@@ -151,7 +158,7 @@ export async function getAndApplyCustomStyles(retryContext?: { attempt: number; 
         if (syncCompressedData.cssCompressed || isCompressed(css)) {
           css = decompressStyles(css);
         }
-        applyCustomStyles(compileRicsToStyles(css));
+        await applyThemeSource(css);
         return;
       }
 
@@ -161,7 +168,7 @@ export async function getAndApplyCustomStyles(retryContext?: { attempt: number; 
         if (localData.cssCompressed || isCompressed(css)) {
           css = decompressStyles(css);
         }
-        applyCustomStyles(compileRicsToStyles(css));
+        await applyThemeSource(css);
         return;
       }
 
@@ -171,19 +178,18 @@ export async function getAndApplyCustomStyles(retryContext?: { attempt: number; 
         if (syncData.cssCompressed || isCompressed(css)) {
           css = decompressStyles(css);
         }
-        applyCustomStyles(compileRicsToStyles(css));
+        await applyThemeSource(css);
         return;
       }
 
-      applyCustomStyles("");
+      await applyThemeSource("");
 
-      // All fallbacks failed, schedule retry if available
       if (retryContext && retryContext.attempt < retryContext.maxAttempts) {
         const nextAttempt = retryContext.attempt + 1;
         const delay = retryContext.delays[retryContext.attempt] || 5000;
         logCore(`All fallbacks failed (attempt ${retryContext.attempt + 1}/${retryContext.maxAttempts}), retrying in ${delay}ms`);
         setTimeout(() => {
-          getAndApplyCustomStyles({ ...retryContext, attempt: nextAttempt });
+          void getAndApplyCustomStyles({ ...retryContext, attempt: nextAttempt });
         }, delay);
       }
     } catch (fallbackError) {
@@ -203,7 +209,7 @@ async function handleStoreThemeChange(key: string, change: { oldValue?: any; new
   if (change.oldValue?.css === theme.css && change.oldValue?.version === theme.version) return;
 
   logCore("Store theme updated:", theme.title || themeId);
-  applyCustomStyles(compileRicsToStyles(theme.css));
+  await applyThemeSource(theme.css);
 }
 
 export function subscribeToCustomStyles(): void {
@@ -212,14 +218,27 @@ export function subscribeToCustomStyles(): void {
   }
   hasSubscribedToStyles = true;
 
-  // Seed default letterWavePref ("off") and #blyrics-custom-style synchronously
-  // before async storage resolution so early song or PiP builds do not fall back
-  // to @braccato/core's built-in blyrics-letter-wave = true default.
-  applyCustomStyles("");
+  // Seed initial theme synchronously before async storage resolution so early song or PiP
+  // builds pick up Glassy GPU rules (or legacy's blyrics-letter-wave = false default) immediately.
+  applyCustomStyles({
+    css: "",
+    rules: isGlassyMergeThemeActive() ? glassyTheme.rules : [],
+    stylized: playbackTheme.stylized,
+  });
 
   chrome.storage.onChanged.addListener(async (changes, area) => {
-    if (area === "local" && (changes.customCSS || changes.letterWavePref || changes.activePearTheme)) {
+    if (area === "local" && changes.activePearTheme) {
       await getAndApplyCustomStyles();
+    } else if ((area === "sync" || area === "local") && changes.customCSS) {
+      if (changes.customCSS.newValue) {
+        let css = changes.customCSS.newValue as string;
+        if (isCompressed(css)) {
+          css = decompressStyles(css);
+        }
+        await applyThemeSource(css);
+      } else {
+        await getAndApplyCustomStyles();
+      }
     }
 
     if (area === "local") {
@@ -233,10 +252,9 @@ export function subscribeToCustomStyles(): void {
 
   // Initial load with retry mechanism for Electron environments
   // where chrome.storage may not be ready immediately
-  getAndApplyCustomStyles({
+  void getAndApplyCustomStyles({
     attempt: 0,
     maxAttempts: 5,
     delays: [1000, 3000, 5000, 10000, 15000],
   });
 }
-

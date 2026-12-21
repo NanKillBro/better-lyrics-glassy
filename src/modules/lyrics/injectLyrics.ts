@@ -29,7 +29,7 @@ import {
   renderLoader,
   setFullscreenNoLyricsState,
 } from "@modules/ui/dom";
-import { lyricsElementAdded, mainView } from "@modules/ui/mainLyricsView";
+import { lyricsElementAdded, mainView, tickMainView } from "@modules/ui/mainLyricsView";
 import { requestAnimationLoopSync, shouldEnableMainLyricsTicking } from "@modules/ui/idleTickSuspension";
 import { readRendererMode } from "@modules/ui/rendererMode";
 import { disableNativeLyricsFocus } from "@modules/ui/nativeLyricsFocus";
@@ -265,6 +265,7 @@ function injectLyrics(
 
   AppState.areLyricsTicking = shouldEnableMainLyricsTicking(tabSelector);
   mainView.relayout();
+  tickMainView();
   if (!keepLoaderVisible) {
     scheduleLoaderFlush(() => {
       if (!isStale() && !signal?.aborted) flushLoader(allZero && !noLyrics);

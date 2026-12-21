@@ -1,12 +1,26 @@
-import { PROGRESS_PAINT_STEPS_PER_DEVICE_PX } from "@constants";
+import {
+  FULLSCREEN_CONTROLS_PINNED_ATTR,
+  PLAYBACK_WAKE_LEAD_MS,
+  PROGRESS_FRAME_CUTOFF_MS,
+  PROGRESS_PAINT_STEPS_PER_DEVICE_PX,
+} from "@constants";
 import { measureWidth, observeLayoutWidth } from "@modules/ui/layout/layoutWidth";
-import { clamp01, easeOutCubic, interpolate, pctFromClientX, type PlaybackSnapshot } from "./playhead";
-import { formatRemaining, formatTime } from "./timeFormat";
+import {
+  clamp01,
+  easeOutCubic,
+  interpolate,
+  isPlayheadJump,
+  nextPaintDelay,
+  pctFromClientX,
+  type PlaybackSnapshot,
+} from "@modules/ui/playerControls/playhead";
+import { formatRemaining, formatTime } from "@modules/ui/playerControls/timeFormat";
 
 type EndTimeMode = "total" | "remaining";
 
 interface ProgressBarOptions {
   doc: Document;
+  fullscreenControls?: HTMLElement;
   getSnapshot: () => PlaybackSnapshot | null;
   onSeek: (seconds: number) => void;
   initialEndMode?: EndTimeMode;
@@ -15,16 +29,13 @@ interface ProgressBarOptions {
 
 export interface ProgressBarHandle {
   element: HTMLElement;
+  refresh: () => void;
   destroy: () => void;
 }
 
 const GLIDE_MS = 260;
 const SEEK_LATCH_TOLERANCE_S = 1;
 const SEEK_LATCH_TIMEOUT_MS = 2000;
-const JUMP_GLIDE_THRESHOLD_S = 0.75;
-const OPTIMIZED_STEADY_INTERVAL_MS = 66;
-const OPTIMIZED_IDLE_INTERVAL_MS = 250;
-
 let optimizedProgressBarEnabled = false;
 const activeProgressBars = new Set<{ syncMode: () => void }>();
 
@@ -36,7 +47,7 @@ export function syncProgressBarOptimizationState(enabled = optimizedProgressBarE
 }
 
 export function createProgressBar(options: ProgressBarOptions): ProgressBarHandle {
-  const { doc, getSnapshot, onSeek, initialEndMode, onEndModeChange } = options;
+  const { doc, fullscreenControls, getSnapshot, onSeek, initialEndMode, onEndModeChange } = options;
   const win = doc.defaultView ?? window;
 
   const element = doc.createElement("div");
@@ -79,9 +90,11 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
   let scrubValue = 0;
   let pendingSeekS: number | null = null;
   let pendingSeekWall = 0;
-  let frame = 0;
-  let timer = 0;
+  let frame: number | null = null;
   let running = false;
+  let faded = false;
+  let wake: number | undefined;
+  let previousLive: PlaybackSnapshot | null = null;
 
   const syncContainStyle = (): void => {
     if (optimizedProgressBarEnabled) {
@@ -95,13 +108,13 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
   syncContainStyle();
 
   const cancelScheduled = (): void => {
-    if (frame !== 0) {
-      win.cancelAnimationFrame(frame);
-      frame = 0;
+    if (wake !== undefined) {
+      win.clearTimeout(wake);
+      wake = undefined;
     }
-    if (timer !== 0) {
-      win.clearTimeout(timer);
-      timer = 0;
+    if (frame !== null) {
+      win.cancelAnimationFrame(frame);
+      frame = null;
     }
   };
 
@@ -116,6 +129,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     () => bar,
     width => {
       barWidth = width ?? 0;
+      refresh();
     }
   );
 
@@ -124,38 +138,46 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     return pctFromClientX(rect.left, rect.width, clientX);
   };
 
-  let paintedFill = "";
-  let paintedKnob = "";
+  let paintedFill = Number.NaN;
+  let paintedKnob = Number.NaN;
+  let paintedElapsed = Number.NaN;
+  let paintedEnd = Number.NaN;
+  let paintedRemaining = false;
+  let paintedDuration = Number.NaN;
 
-  const setText = (node: HTMLElement, text: string): void => {
-    if (node.textContent !== text) node.textContent = text;
-  };
-
-  const paint = (currentS: number, durationS: number): void => {
+  const paint = (currentS: number, durationS: number): number => {
     const pct = durationS > 0 ? clamp01(currentS / durationS) : 0;
     const stepsPerDevicePx =
       optimizedProgressBarEnabled && !dragging && !gliding ? 1 : PROGRESS_PAINT_STEPS_PER_DEVICE_PX;
     const step = 1 / (stepsPerDevicePx * (win.devicePixelRatio || 1));
     const knobPx = Math.round((pct * barWidth) / step) * step;
-    const fillValue = `scaleX(${barWidth > 0 ? knobPx / barWidth : pct})`;
-    const knobValue = `translateX(${knobPx}px)`;
-    if (fillValue !== paintedFill) {
-      fill.style.transform = fillValue;
-      paintedFill = fillValue;
+    const ratio = barWidth > 0 ? knobPx / barWidth : pct;
+    if (ratio !== paintedFill) {
+      fill.style.transform = `scaleX(${ratio})`;
+      paintedFill = ratio;
     }
-    if (knobValue !== paintedKnob) {
-      knob.style.transform = knobValue;
-      paintedKnob = knobValue;
+    if (knobPx !== paintedKnob) {
+      knob.style.transform = `translateX(${knobPx}px)`;
+      paintedKnob = knobPx;
     }
-    setText(elapsed, formatTime(currentS));
-    setText(
-      endTime,
-      endTime.dataset.mode === "remaining" ? formatRemaining(currentS, durationS) : formatTime(durationS)
-    );
+    const seconds = Math.floor(currentS);
+    if (paintedElapsed !== seconds) {
+      elapsed.textContent = formatTime(currentS);
+      paintedElapsed = seconds;
+    }
+    const remaining = endTime.dataset.mode === "remaining";
+    const end = Math.floor(remaining ? durationS - currentS : durationS);
+    if (paintedEnd !== end || paintedRemaining !== remaining) {
+      endTime.textContent = remaining ? formatRemaining(currentS, durationS) : formatTime(durationS);
+      paintedEnd = end;
+      paintedRemaining = remaining;
+    }
+    paintedDuration = durationS;
+    return barWidth / step;
   };
 
-  const liveTarget = (snapshot: PlaybackSnapshot | null, now: number): number => {
-    const live = interpolate(snapshot, win.Date.now());
+  const liveTarget = (snapshot: PlaybackSnapshot | null, now: number, nowWall: number): number => {
+    const live = interpolate(snapshot, nowWall);
     if (pendingSeekS === null) return live;
     if (Math.abs(live - pendingSeekS) < SEEK_LATCH_TOLERANCE_S || now - pendingSeekWall > SEEK_LATCH_TIMEOUT_MS) {
       pendingSeekS = null;
@@ -164,31 +186,28 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     return pendingSeekS;
   };
 
-  const scheduleNext = (snapshot: PlaybackSnapshot | null): void => {
-    if (!running) return;
-    if (!optimizedProgressBarEnabled || dragging || gliding) {
-      frame = win.requestAnimationFrame(tick);
-      return;
+  function refresh(): void {
+    if (!running || frame !== null) return;
+    if (wake !== undefined) {
+      win.clearTimeout(wake);
+      wake = undefined;
     }
-    const idle = isControlsHiddenInOptimizedMode() || !snapshot || !snapshot.isPlaying;
-    const delayMs = idle ? OPTIMIZED_IDLE_INTERVAL_MS : OPTIMIZED_STEADY_INTERVAL_MS;
-    timer = win.setTimeout(tick, delayMs) as unknown as number;
-  };
+    frame = win.requestAnimationFrame(tick);
+  }
 
-  const tick = (): void => {
-    frame = 0;
-    timer = 0;
+  function tick(): void {
+    frame = null;
     const snapshot = getSnapshot();
     const durationS = snapshot?.durationS ?? 0;
     const now = win.performance.now();
+    const nowWall = win.Date.now();
 
     if (optimizedProgressBarEnabled && !dragging && !gliding && isControlsHiddenInOptimizedMode()) {
-      scheduleNext(snapshot);
       return;
     }
 
     if (gliding) {
-      const target = glideTracksLive ? liveTarget(snapshot, now) : glideTarget;
+      const target = glideTracksLive ? liveTarget(snapshot, now, nowWall) : glideTarget;
       const k = clamp01((now - glideStart) / GLIDE_MS);
       displayedS = glideFrom + (target - glideFrom) * easeOutCubic(k);
       if (k >= 1) {
@@ -198,8 +217,8 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     } else if (dragging) {
       displayedS = scrubValue;
     } else {
-      const target = liveTarget(snapshot, now);
-      if (displayedS === null || Math.abs(target - displayedS) <= JUMP_GLIDE_THRESHOLD_S) {
+      const target = liveTarget(snapshot, now, nowWall);
+      if (displayedS === null || !isPlayheadJump(displayedS, target, previousLive, nowWall)) {
         displayedS = target;
       } else {
         gliding = true;
@@ -209,23 +228,62 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
       }
     }
 
-    paint(displayedS ?? 0, durationS);
-    scheduleNext(snapshot);
+    previousLive = gliding || dragging || pendingSeekS !== null ? null : snapshot;
+    const steps = paint(displayedS, durationS);
+    if (gliding || pendingSeekS !== null) {
+      refresh();
+    } else if (!dragging && !faded && snapshot?.isPlaying) {
+      const delay = nextPaintDelay(displayedS, durationS, snapshot.playbackRate, steps, paintedRemaining);
+      if (delay <= PROGRESS_FRAME_CUTOFF_MS) refresh();
+      else if (Number.isFinite(delay)) wake = win.setTimeout(refresh, delay - PLAYBACK_WAKE_LEAD_MS);
+    }
+  }
+
+  const fullyFaded = (): boolean => !!fullscreenControls && win.getComputedStyle(fullscreenControls).opacity === "0";
+
+  const wakeFaded = (): void => {
+    if (!faded) return;
+    faded = false;
+    fadeObserver?.disconnect();
+    refresh();
+  };
+  const fadeObserver = fullscreenControls ? new win.MutationObserver(wakeFaded) : null;
+  const checkFade = (): void => {
+    if (!fullscreenControls || !fadeObserver || !fullyFaded()) return;
+    faded = true;
+    const layout = doc.getElementById("layout");
+    if (layout)
+      fadeObserver.observe(layout, {
+        attributeFilter: ["player-fullscreened", "show-fullscreen-controls", "blyrics-dfs"],
+      });
+    fadeObserver.observe(doc.documentElement, { attributeFilter: [FULLSCREEN_CONTROLS_PINNED_ATTR] });
+    fadeObserver.observe(fullscreenControls, { attributeFilter: ["class", "style"] });
+  };
+
+  const onFade = (event: TransitionEvent): void => {
+    if (event.target !== fullscreenControls || event.pseudoElement || event.propertyName !== "opacity" || !running)
+      return;
+    if (event.type === "transitionend") checkFade();
+    else wakeFaded();
   };
 
   const start = (): void => {
     if (running) return;
     running = true;
+    checkFade();
     barWidth = measureWidth(bar) ?? barWidth;
-    scheduleNext(getSnapshot());
+    refresh();
   };
 
   const stop = (): void => {
     if (!running) return;
     running = false;
+    fadeObserver?.disconnect();
+    faded = false;
     cancelScheduled();
     gliding = false;
     displayedS = null;
+    previousLive = null;
   };
 
   const instanceController = {
@@ -243,6 +301,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     pendingSeekS = null;
     const durationS = getSnapshot()?.durationS ?? 0;
     dragging = true;
+    refresh();
     bar.classList.add("dragging");
     bar.setPointerCapture(event.pointerId);
     const clicked = positionFor(event.clientX) * durationS;
@@ -252,10 +311,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     scrubValue = clicked;
     glideStart = win.performance.now();
     gliding = true;
-    if (running && timer !== 0) {
-      cancelScheduled();
-      frame = win.requestAnimationFrame(tick);
-    }
+    refresh();
   };
 
   const onPointerMove = (event: PointerEvent): void => {
@@ -263,6 +319,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     gliding = false;
     const durationS = getSnapshot()?.durationS ?? 0;
     scrubValue = positionFor(event.clientX) * durationS;
+    refresh();
   };
 
   const onPointerUp = (event: PointerEvent): void => {
@@ -275,6 +332,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     const seekS = clamp01(durationS > 0 ? target / durationS : 0) * durationS;
     pendingSeekS = seekS;
     pendingSeekWall = win.performance.now();
+    refresh();
     onSeek(seekS);
   };
 
@@ -285,6 +343,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     onEndModeChange?.(nextMode);
     const snapshot = getSnapshot();
     paint(interpolate(snapshot ?? null, win.Date.now()), snapshot?.durationS ?? 0);
+    refresh();
     const last = endTime.getBoundingClientRect();
     const dx = first.right - last.right;
     const scale = last.width > 0 ? first.width / last.width : 1;
@@ -303,6 +362,9 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
   bar.addEventListener("pointercancel", onPointerUp);
   endTime.addEventListener("click", onEndClick);
 
+  fullscreenControls?.addEventListener("transitionstart", onFade);
+  fullscreenControls?.addEventListener("transitionend", onFade);
+
   const visibilityObserver = new win.IntersectionObserver(entries => {
     if (entries.some(entry => entry.isIntersecting)) start();
     else stop();
@@ -311,10 +373,19 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
 
   return {
     element,
+    refresh() {
+      if (faded && !fullyFaded()) wakeFaded();
+      const snapshot = getSnapshot();
+      if (!snapshot?.isPlaying && snapshot?.currentTimeS === displayedS && snapshot?.durationS === paintedDuration)
+        return;
+      refresh();
+    },
     destroy(): void {
       stop();
       activeProgressBars.delete(instanceController);
       barWidthObservation.destroy();
+      fullscreenControls?.removeEventListener("transitionstart", onFade);
+      fullscreenControls?.removeEventListener("transitionend", onFade);
       visibilityObserver.disconnect();
     },
   };

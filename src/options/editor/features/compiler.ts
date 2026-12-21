@@ -1,122 +1,135 @@
-import { truncateSource } from "@utils";
-import { compileWithDetails, type CompileError as RicsError, type CompileWarning as RicsWarning } from "rics";
-import { errorEditor } from "@core/logger";
+import { t } from "@core/i18n";
+import { fontDiagnostics } from "@/options/editor/features/fontDiagnostics";
+import { type CompletionContext } from "@codemirror/autocomplete";
+import { hoverTooltip } from "@codemirror/view";
+import { type Diagnostic, linter } from "@codemirror/lint";
+import { toDiagnostics } from "codemirror-lang-rics";
+import {
+  compileTheme,
+  completeTheme,
+  describeTheme,
+  prepareTheme,
+  type ThemeDocumentation,
+} from "@core/lyricsTheme/compile";
 
-const COMPILE_TIMEOUT = 3000;
-const MAX_ITERATIONS = 10000;
-const HARD_TIMEOUT = 5000;
+let previous: { source: string; result: ReturnType<typeof compileTheme> } | undefined;
 
-function suppressConsoleDuringCompile<T>(fn: () => T): T {
-  const original = { log: console.log, warn: console.warn, error: console.error };
-  console.log = console.warn = console.error = () => {};
-  try {
-    return fn();
-  } finally {
-    Object.assign(console, original);
-  }
+export async function compileEditorTheme(source: string) {
+  if (previous?.source === source) return previous.result;
+  await prepareTheme(source);
+  const result = compileTheme(source);
+  previous = { source, result };
+  return result;
 }
 
-interface DiagnosticLocation {
-  line?: number;
-  column?: number;
-}
-
-interface CompileDiagnostic {
-  message: string;
-  location?: DiagnosticLocation;
-}
-
-interface CompilationState {
-  sourceCode: string;
-  compiledCSS: string;
-  errors: CompileDiagnostic[];
-  warnings: CompileDiagnostic[];
-  isValid: boolean;
-}
-
-class RicsCompilerService {
-  private lastCompilationState: CompilationState | null = null;
-
-  compile(sourceCode: string): CompilationState {
+export const themeLinter = linter(
+  async view => {
+    const doc = view.state.doc;
     try {
-      const startTime = performance.now();
-      const result = suppressConsoleDuringCompile(() =>
-        compileWithDetails(sourceCode, {
-          timeout: COMPILE_TIMEOUT,
-          maxIterations: MAX_ITERATIONS,
-        })
+      const sourceText = doc.toString();
+      const result = await compileEditorTheme(sourceText);
+      const diagnostics: Diagnostic[] = toDiagnostics(
+        [...result.errors.filter(e => !e.report), ...result.warnings],
+        doc
       );
-      const elapsed = performance.now() - startTime;
-
-      if (elapsed > HARD_TIMEOUT) {
-        console.error(
-          `[rics] Compilation took too long: ${elapsed.toFixed(0)}ms\nSource:\n${truncateSource(sourceCode)}`
-        );
-        return this.createErrorState(sourceCode, `Compilation timeout: took ${elapsed.toFixed(0)}ms`);
+      for (const { message, report } of result.errors) {
+        if (!report) continue;
+        const { from, to, code, replacement, related } = report;
+        const source = "lyrics " + code;
+        diagnostics.push({
+          from,
+          to,
+          message,
+          source,
+          severity: "error",
+          actions: replacement
+            ? [
+                {
+                  name: replacement,
+                  apply(editor, start, end) {
+                    editor.dispatch({ changes: { from: start, to: end, insert: replacement } });
+                  },
+                },
+              ]
+            : undefined,
+        });
+        for (const label of related) diagnostics.push({ ...label, source, severity: "info" });
       }
-
-      const state: CompilationState = {
-        sourceCode,
-        compiledCSS: result.css,
-        errors: this.mapErrors(result.errors),
-        warnings: this.mapWarnings(result.warnings),
-        isValid: result.errors.length === 0,
-      };
-
-      this.lastCompilationState = state;
-      return state;
+      return diagnostics.concat(fontDiagnostics(sourceText));
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      errorEditor(`Compilation failed: ${message}\nSource:\n${truncateSource(sourceCode)}`);
-      return this.createErrorState(sourceCode, message);
+      return [{ from: 0, to: doc.line(1).to, severity: "error", source: "lyrics", message: String(error) }];
     }
-  }
+  },
+  { delay: 150 }
+);
 
-  private createErrorState(sourceCode: string, errorMessage: string): CompilationState {
-    const state: CompilationState = {
-      sourceCode,
-      compiledCSS: sourceCode,
-      errors: [{ message: errorMessage }],
-      warnings: [],
-      isValid: false,
-    };
-    this.lastCompilationState = state;
-    return state;
-  }
-
-  private mapErrors(errors: RicsError[]): CompileDiagnostic[] {
-    return errors.map(error => ({
-      message: error.message,
-      location: error.start ? { line: error.start.line, column: error.start.column } : undefined,
-    }));
-  }
-
-  private mapWarnings(warnings: RicsWarning[]): CompileDiagnostic[] {
-    return warnings.map(warning => ({
-      message: warning.message,
-      location: warning.start ? { line: warning.start.line, column: warning.start.column } : undefined,
-    }));
-  }
-
-  getCompiledCSS(sourceCode: string): string {
-    if (this.lastCompilationState?.sourceCode === sourceCode && this.lastCompilationState.isValid) {
-      return this.lastCompilationState.compiledCSS;
-    }
-
-    const state = this.compile(sourceCode);
-    return state.isValid ? state.compiledCSS : sourceCode;
-  }
-
-  getLastCompilationState(): CompilationState | null {
-    return this.lastCompilationState;
-  }
-
-  isValidRics(sourceCode: string): boolean {
-    if (this.lastCompilationState?.sourceCode === sourceCode) {
-      return this.lastCompilationState.isValid;
-    }
-    return this.compile(sourceCode).isValid;
-  }
+function detail({ key, target }: ThemeDocumentation) {
+  const scopes: Record<string, string> = {
+    "all targets and focus": "options_editor_docs_all",
+    "numeric formulas": "options_editor_docs_formula",
+    "motion, focus and stops": "options_editor_docs_motion",
+    stop: "options_editor_docs_stop",
+    stylesheet: "options_editor_docs_stylesheet",
+  };
+  return `${t(key + "_type")} · ${scopes[target] ? t(scopes[target]) : target}`;
 }
 
-export const ricsCompiler = new RicsCompilerService();
+function documentation(doc: ThemeDocumentation) {
+  const { label, key, definition, example } = doc;
+  const markdown = t(key, definition?.map(String)) + "\n\n`" + example + "`";
+  const card = document.createElement("div");
+  card.className = "lyrics-docs";
+  const title = document.createElement("strong");
+  title.textContent = label;
+  const type = document.createElement("span");
+  type.textContent = detail(doc);
+  card.append(title, type);
+  for (const paragraph of markdown.split("\n\n")) {
+    const row = document.createElement("p");
+    for (const [i, text] of paragraph.split("`").entries()) {
+      if (i % 2 === 0) row.append(text);
+      else {
+        const code = document.createElement("code");
+        code.textContent = text;
+        row.append(code);
+      }
+    }
+    card.append(row);
+  }
+  return card;
+}
+
+export const themeHover = hoverTooltip(
+  async (view, pos, side) => {
+    const doc = view.state.doc;
+    const source = doc.toString();
+    if (!source.includes("@lyrics")) return null;
+    await prepareTheme(source);
+    if (view.state.doc !== doc) return null;
+    const hit = describeTheme(source, side < 0 ? Math.max(0, pos - 1) : pos);
+    if (!hit) return null;
+    return { pos: hit.from, end: hit.to, above: true, create: () => ({ dom: documentation(hit.docs) }) };
+  },
+  { hoverTime: 350 }
+);
+
+export async function themeCompletions(context: CompletionContext) {
+  const token = context.matchBefore(/(?:line:|word:)?[@a-zA-Z0-9_.-]*/);
+  if (!token || (!token.text && !context.explicit)) return null;
+  if (token.text.startsWith("@") && "@lyrics".startsWith(token.text)) {
+    await prepareTheme("@lyrics");
+    const hit = describeTheme("@lyrics", 0);
+    if (hit) return { from: token.from, options: [completion(hit.docs)] };
+  }
+  const source = context.state.sliceDoc(0, context.pos);
+  if (!source.includes("@lyrics")) return null;
+  await prepareTheme(source);
+  if (context.aborted) return null;
+  const names = completeTheme(source, token.text, context.state.sliceDoc(context.pos));
+  if (!names.length) return null;
+  return { from: token.from, options: names.map(completion) };
+}
+
+function completion(doc: ThemeDocumentation) {
+  return { label: doc.label, type: doc.kind, detail: detail(doc), info: () => documentation(doc) };
+}

@@ -1,5 +1,7 @@
+import { t } from "@core/i18n";
 import { AppState } from "@core/appState";
 import { invalidateScrollHostMetrics, ytmHost } from "@modules/ui/lyricsHost";
+import { lyricTime } from "@modules/ui/playerControls/playhead";
 import type { LyricsRendererHost, TickOptions } from "@braccato/core";
 import { requestAnimationLoopSync } from "@modules/ui/idleTickSuspension";
 import { createLyricsView, type LyricsView } from "@modules/ui/lyricsRenderer";
@@ -80,14 +82,20 @@ const mainViewHost: LyricsRendererHost = {
   debug: ytmHost.debug,
 };
 
-export const mainView: Omit<LyricsView, "destroy"> = createLyricsView({ document, window, host: mainViewHost });
+export const mainView: Omit<LyricsView, "destroy"> = createLyricsView({
+  document,
+  window,
+  creditsLabel: t("lyrics_writtenBy"),
+  host: mainViewHost,
+});
 const baseMainTick = mainView.tick;
 mainView.tick = (currentTimeS, options) => baseMainTick(currentTimeS, resolveMainViewTickOptions(options));
 const baseMainRetick = mainView.retickFromPlaybackClock;
-mainView.retickFromPlaybackClock = (buildOptions) =>
+mainView.retickFromPlaybackClock = buildOptions =>
   baseMainRetick((eventCreationTime, isPlaying) => resolveMainViewTickOptions(buildOptions(eventCreationTime, isPlaying)));
 mainView.setLyrics = invalidateAfter(mainView.setLyrics);
 mainView.setLanguage = invalidateAfter(mainView.setLanguage);
+mainView.applyProgram = invalidateAfter(mainView.applyProgram);
 mainView.setTheme = invalidateAfter(mainView.setTheme);
 mainView.relayout = invalidateAfter(mainView.relayout);
 if (mainView.relayoutChangedLines) {
@@ -115,8 +123,24 @@ export function currentTickOptions(eventCreationTime: number, isPlaying: boolean
     richsyncOffsetTrim: AppState.richsyncOffsetTrim,
     lineOffsetTrim: AppState.lineOffsetTrim,
     passiveScrollEnabled: AppState.isPassiveScrollEnabled,
-    playbackRate: AppState.playbackRate,
+    playbackRate: AppState.playbackSnapshot?.playbackRate ?? 1,
   };
+}
+
+export function currentPlayback(wallTime = Date.now()) {
+  const snapshot = AppState.playbackSnapshot;
+  if (!snapshot) return null;
+  const timeS = lyricTime(snapshot, wallTime);
+  if (timeS === 0 && AppState.suppressZeroTime >= wallTime) return null;
+  return { timeS, options: currentTickOptions(wallTime, snapshot.isPlaying) };
+}
+
+export function tickMainView(playback = currentPlayback()): void {
+  if (!playback || !AppState.areLyricsTicking) return;
+  if (mainView.tick(playback.timeS, playback.options) === "lyrics-missing") {
+    AppState.areLyricsTicking = false;
+    requestAnimationLoopSync();
+  }
 }
 
 // -- Re-sync on layout change --------------------------

@@ -17,7 +17,7 @@ interface VolumeControlOptions {
   readLevel?: () => number | null;
   writeLevel?: (level: number) => void;
   toggleMuteAction?: () => void;
-  observeLevel?: (onChange: () => void) => () => void;
+  observeLevel?: (onChange: (labelsChanged?: boolean) => void) => () => void;
   labels?: { volume?: string; mute?: string };
 }
 
@@ -52,7 +52,8 @@ export function createVolumeControl(options: VolumeControlOptions): VolumeContro
       if (sourceDoc) toggleMute(sourceDoc);
     });
   const observeLevel =
-    options.observeLevel ?? ((onChange: () => void) => (sourceDoc ? observeVolume(sourceDoc, onChange) : () => {}));
+    options.observeLevel ??
+    ((onChange: (labelsChanged?: boolean) => void) => (sourceDoc ? observeVolume(sourceDoc, onChange) : () => {}));
 
   const element = doc.createElement("div");
   element.className = "blyrics-volume";
@@ -102,19 +103,19 @@ export function createVolumeControl(options: VolumeControlOptions): VolumeContro
     if (labels?.mute) button.setAttribute("aria-label", labels.mute);
   };
 
-  const render = (): void => {
+  const renderLevel = (): void => {
     const tier = volumeTier(level);
     element.dataset.level = tier;
     element.toggleAttribute("data-muted", tier === "muted");
     element.style.setProperty("--blyrics-volume-level", String(level / 100));
     bar.setAttribute("aria-valuenow", String(level));
     bar.setAttribute("aria-valuetext", `${level}%`);
-    syncLabels();
   };
 
   const commit = (next: number): void => {
     level = clampVolume(next);
-    render();
+    renderLevel();
+    syncLabels();
     writeLevel(level);
   };
 
@@ -230,19 +231,17 @@ export function createVolumeControl(options: VolumeControlOptions): VolumeContro
 
   // -- Sync with YouTube Music --------------------------
 
-  const stopObserving = observeLevel(() => {
+  const stopObserving = observeLevel((labelsChanged = true) => {
+    if (labelsChanged) syncLabels();
     if (dragging) return;
     const next = readLevel();
-    if (next === null) return;
-    if (next !== level) {
-      level = next;
-      render();
-    } else {
-      syncLabels();
-    }
+    if (next === null || next === level) return;
+    level = next;
+    renderLevel();
   });
 
-  render();
+  renderLevel();
+  syncLabels();
 
   return {
     element,
@@ -251,7 +250,8 @@ export function createVolumeControl(options: VolumeControlOptions): VolumeContro
       const clamped = clampVolume(next);
       if (clamped === level) return;
       level = clamped;
-      render();
+      renderLevel();
+      syncLabels();
     },
     destroy(): void {
       stopObserving();

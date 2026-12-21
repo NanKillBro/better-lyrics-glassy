@@ -9,6 +9,7 @@ import { loadKaraokeSettings } from "@modules/karaoke/settings";
 import { setupRequestSniffer } from "@modules/lyrics/requestSniffer/requestSniffer";
 import { setupFullscreenWindowBridge } from "@modules/ui/fullscreenWindow/contentBridge";
 import {
+  applyLoggingSetting,
   handleSettings,
   hideCursorOnIdle,
   hideDockOnIdleInFullscreen,
@@ -51,8 +52,7 @@ import {
   publishPictureInPictureResources,
 } from "@modules/ui/pictureInPicture/browserController";
 import { subscribeToCustomStyles } from "@modules/ui/styleInjector";
-import { loadWebglRenderer } from "@modules/ui/webglRendererWasm";
-import { applyLoggingSetting } from "@modules/settings/settings";
+import { disposeThemeTransitions } from "@modules/ui/themeTransitions";
 import { logCore, logError } from "@core/logger";
 import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityBridge";
 
@@ -68,6 +68,7 @@ async function modify(
   applyLoggingSetting();
   await injectHeadTags();
   if (isDisposed()) return;
+  document.documentElement.toggleAttribute("data-lyrics-ytmusic", true);
   observeThemeSong();
   await loadLocaleOverride();
   if (isDisposed()) return;
@@ -122,7 +123,6 @@ async function modify(
  * Entry point for the BetterLyrics extension.
  */
 function init(): () => void {
-  loadWebglRenderer();
   const cleanupVideoQualitySettings = startVideoQualitySettingsBridge();
   const cleanupPerformanceSettings = initPerformanceSettingsListener();
   let disposed = false;
@@ -168,6 +168,7 @@ function init(): () => void {
     cleanupPlayerBarReveal();
     disposeKaraoke();
     disposeThemeSongObserver();
+    disposeThemeTransitions();
   };
 }
 

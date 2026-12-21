@@ -11,7 +11,7 @@ Better Lyrics upgrades your YouTube Music™ experience by providing beautiful t
 
 <p align="left">
  <a aria-label="License" href="https://www.gnu.org/licenses/gpl-3.0.en.html"><img src="https://img.shields.io/badge/license-GPL_v3-blue.svg" alt=""/></a>
- <img src="https://img.shields.io/badge/version-3.0.2 2-blue.svg" alt=""/>
+ <img src="https://img.shields.io/badge/version-3.2.0 0-blue.svg" alt=""/>
 
  <img src="https://img.shields.io/badge/status-active-brightgreen.svg" alt=""/>
  <a aria-label="Better Stack Badge" href="https://better-lyrics-status.boidu.dev"><img height="20" src="https://uptime.betterstack.com/status-badges/v2/monitor/1dqoz.svg" alt="Better Stack Badge" /></a>
@@ -153,7 +153,7 @@ Settings are organized into tabs in the extension popup:
 
 ## Styling
 
-Custom styling for lyrics is available from Better Lyrics v1.7.0 onwards. This allows you to personalize the appearance of both lyrics and the entire YouTube Music interface. For detailed instructions on customizing styles, importing/exporting themes, and using pre-made themes, please consult our [Styling Guide](./STYLING.md).
+Write a lyrics theme in the RICS editor using `@lyrics`. The [styling guide](./STYLING.md) walks through fonts, line focus, scrolling and playback-driven animation. Explore the bundled [Default](./public/css/themes/Default.rics) theme and the [Material Pulse test fixture](./tooling/fixtures/themes/MaterialPulse.rics) for working examples.
 
 For AI agents creating themes, see the [Theme Creation Guide for AI Agents](./STYLING-SKILL.md).
 

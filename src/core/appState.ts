@@ -8,6 +8,7 @@ import type { UnisonData } from "@modules/lyrics/providers/unison";
 import { flushLoader } from "@modules/ui/dom";
 import { clearSongCache } from "@core/storage";
 import { logError } from "@core/logger";
+import type { PlaybackSnapshot } from "@modules/ui/playerControls/playhead";
 import { KARAOKE_DEFAULTS } from "@modules/karaoke/defaults";
 import { FOOTER_SETTINGS_DEFAULTS, type FooterSettings } from "@modules/settings/footerSettings";
 
@@ -80,7 +81,7 @@ interface AppStateType {
   /** The separate fullscreen now-playing window is open and owns lyric rendering. */
   isFullscreenWindowOpen: boolean;
   endTimeMode: "total" | "remaining";
-  playbackRate: number;
+  playbackSnapshot: PlaybackSnapshot | null;
   isKaraokeEnabled: boolean;
   isVisibilityCacheEnabled: boolean;
   isAdCheckEnabled: boolean;
@@ -139,7 +140,7 @@ export const AppState: AppStateType = {
   isPictureInPictureOpen: false,
   isFullscreenWindowOpen: false,
   endTimeMode: "total",
-  playbackRate: 1,
+  playbackSnapshot: null,
   ...KARAOKE_DEFAULTS,
   isVisibilityCacheEnabled: false,
   isAdCheckEnabled: false,

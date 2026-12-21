@@ -229,6 +229,7 @@ function makeLine(
     lineOffsetTrim: 0,
     passiveScrollEnabled: false,
     suppressZeroTimeUntil: 0,
+    theme: { css: "", rules: [] },
   };
   const payloadB: FullscreenLyricsPayload = {
     ...payloadA,

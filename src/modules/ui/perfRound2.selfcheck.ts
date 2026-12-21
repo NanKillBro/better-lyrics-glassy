@@ -644,10 +644,40 @@ const doc = window.document;
   assert.equal(resolveMainViewTickOptions(baseOpts, doc).smoothScroll, false);
   assert.equal(resolveMainViewTickOptions({ isPlaying: true }, doc).smoothScroll, false);
 
-  // WebGL2 mode bypasses GlassyFlow scroll lock so @braccato/core 2 scrolls natively
+  // WebGL2/WebGPU mode bypasses GlassyFlow scroll lock so @braccato/core 2 scrolls natively
   doc.documentElement.setAttribute("blyrics-webgl-lyrics", "");
   assert.equal(isGlassyFlowScrollEnabled(doc), false);
   assert.equal(resolveMainViewTickOptions(baseOpts, doc).smoothScroll, true);
+
+  // GPU mode also bypasses lyricsHost cachedScrollTop so web_sys Element.prototype.scrollTop writes read back live
+  const origProtoScrollTop = Object.getOwnPropertyDescriptor(window.Element.prototype, "scrollTop");
+  if (origProtoScrollTop?.set) {
+    const gpuTabRenderer = doc.createElement("div");
+    gpuTabRenderer.id = "tab-renderer";
+    doc.body.appendChild(gpuTabRenderer);
+    resetScrollHostCache();
+    AppState.isOptimizedScrollHostEnabled = true;
+    try {
+      const gpuScroller = ytmHost.getScrollElement();
+      assert.ok(gpuScroller, "GPU scroller resolved");
+      // Prime cache in legacy mode first, then switch to GPU mode and write via prototype setter (like web_sys)
+      doc.documentElement.removeAttribute("blyrics-webgl-lyrics");
+      gpuScroller.scrollTop = 10;
+      assert.equal(gpuScroller.scrollTop, 10, "legacy mode caches scrollTop");
+      doc.documentElement.setAttribute("blyrics-webgl-lyrics", "");
+      origProtoScrollTop.set.call(gpuScroller, 240);
+      assert.equal(
+        Reflect.get(gpuScroller, "scrollTop"),
+        240,
+        "GPU mode reads live scrollTop after WebIDL prototype set_scroll_top"
+      );
+    } finally {
+      AppState.isOptimizedScrollHostEnabled = false;
+      resetScrollHostCache();
+      gpuTabRenderer.remove();
+    }
+  }
+
   doc.documentElement.removeAttribute("blyrics-webgl-lyrics");
 
   doc.documentElement.removeAttribute("data-glassyflow-enabled");

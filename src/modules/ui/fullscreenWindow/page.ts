@@ -19,7 +19,7 @@ import {
 import { initGlassyFlowBridge } from "@modules/ui/glassyFlowBridge";
 import { createLyricsView } from "@modules/ui/lyricsRenderer";
 import { LEGACY_RENDERER_CSS_PATH, syncRendererModeStylesheets } from "@modules/ui/rendererMode";
-import { loadWebglRenderer } from "@modules/ui/webglRendererWasm";
+import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
 import {
   createFullscreenPlayerControls,
   type FullscreenPlayerControlsHandle,
@@ -671,10 +671,13 @@ function enforceGlassyFlowScrollVars(container: HTMLElement | null): void {
 
 async function applyMode(nextWebgl: boolean): Promise<void> {
   webglMode = nextWebgl;
-  await syncRendererModeStylesheets(document, webglMode, chrome.runtime.getURL(LEGACY_RENDERER_CSS_PATH), {
-    anchorHref: "/css/blyrics/index.css",
-    beforeId: MERGE_THEME_STYLE_ID,
-  });
+  await Promise.all([
+    syncRendererModeStylesheets(document, webglMode, chrome.runtime.getURL(LEGACY_RENDERER_CSS_PATH), {
+      anchorHref: "/css/blyrics/index.css",
+      beforeId: MERGE_THEME_STYLE_ID,
+    }),
+    webglMode ? loadLyricsRenderer() : Promise.resolve(),
+  ]);
   enforceGlassyFlowScrollVars(renderer?.container ?? null);
 }
 
@@ -736,7 +739,6 @@ function installGlassyFlowFlip(): void {
 function ensureRenderer(): Renderer | null {
   if (renderer) return renderer;
   if (!elements?.mount) return null;
-  loadWebglRenderer();
   enforceGlassyFlowScrollVars(null);
   renderer = createLyricsView({
     document,
@@ -1172,7 +1174,6 @@ function setupZoomControls(): void {
 }
 
 function start(): void {
-  loadWebglRenderer();
   elements = queryElements();
   applyBaseVariables();
   ensureScrollScript();
