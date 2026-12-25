@@ -405,7 +405,7 @@ const { SharpenMarker } = await import("@modules/ui/fullscreenWindow/sharpenMark
   fakeView.tick(7.1, baseTick());
   assert.equal(fakeLines[0].lyricElement.classList.contains(REVEAL_COLLAPSED_CLASS), false, "intro still expanded at 7.1s");
 
-  // Intro closes at t=7.55s (endS 8 - 0.5s scrollLead), synced with scroll to line 1
+  // Intro closes at t=7.55s (endS 8 - 0.5s scrollLead), using immediate handoff and standard smooth exit
   recordedAnims.length = 0;
   layoutEvents.length = 0;
   activeIndexOnTick = 1;
@@ -413,22 +413,22 @@ const { SharpenMarker } = await import("@modules/ui/fullscreenWindow/sharpenMark
   fakeView.tick(7.55, baseTick());
   assert.equal(fakeLines[0].lyricElement.classList.contains(REVEAL_EXITING_CLASS), true, "intro enters non-clipping exiting state");
   assert.equal(layoutEvents.length, 1);
-  assert.equal(layoutEvents[0].mode, "sync-scroll");
+  assert.equal(layoutEvents[0].mode, "immediate", "instrumental collapse uses immediate handoff under GlassyFlow");
   // Intro top moved from 100->140 (-40), lines below moved up from 200->140 (+60)
   assert.deepEqual(layoutEvents[0].shifts[0], [0, -40]);
   assert.deepEqual(layoutEvents[0].shifts[1], [1, 60]);
   const introExitAnim = recordedAnims.find(a => a.target.classList.contains("blyrics--instrumental-icon"));
   assert.ok(introExitAnim, "exit WAAPI runs on instrumental icon");
-  assert.equal((introExitAnim.options as KeyframeAnimationOptions).delay, 0, "sync-scroll exit starts immediately without pause");
+  assert.equal((introExitAnim.options as KeyframeAnimationOptions).delay, 0, "instrumental exit starts immediately without pause");
   assert.equal(
     (introExitAnim.options as KeyframeAnimationOptions).duration,
-    460,
-    "forward GlassyFlow exit stretches smoothly across the 240ms scroll hold"
+    320,
+    "instrumental exit always uses standard 320ms duration"
   );
   assert.equal(
     (introExitAnim.options as KeyframeAnimationOptions).easing,
-    "cubic-bezier(0.8, 0.15, 0.4, 1)",
-    "forward GlassyFlow exit uses gentle pre-scroll ease-in curve"
+    "cubic-bezier(0.4, 0, 0.2, 1)",
+    "instrumental exit always uses standard smooth easing"
   );
   const introExitFrames = introExitAnim.keyframes as Keyframe[];
   assert.ok(String(introExitFrames[0].filter).includes("blur(0px)"), "exit starts unblurred");
