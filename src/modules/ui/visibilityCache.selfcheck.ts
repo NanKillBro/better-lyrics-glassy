@@ -168,7 +168,7 @@ function buildYtmFixture(): {
 const flushMicrotasks = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
 
 // -- Defaults --------------------------
-assert.equal(AppState.isVisibilityCacheEnabled, false, "visibility cache defaults to false");
+assert.equal(AppState.isVisibilityCacheEnabled, true, "visibility cache defaults to true");
 
 // -- Opt-in OFF keeps exact legacy per-call evaluation --------------------------
 {
@@ -183,6 +183,8 @@ assert.equal(AppState.isVisibilityCacheEnabled, false, "visibility cache default
 // -- Opt-in ON caches and avoids repeat checkVisibility --------------------------
 {
   const fixture = buildYtmFixture();
+  const prevOptimizedScrollHost = AppState.isOptimizedScrollHostEnabled;
+  AppState.isOptimizedScrollHostEnabled = false;
   StubResizeObserver.instances = [];
   AppState.isVisibilityCacheEnabled = true;
   disposeVisibilityCache();
@@ -272,6 +274,7 @@ assert.equal(AppState.isVisibilityCacheEnabled, false, "visibility cache default
   assert.equal(ytmHost.isViewVisible(), false);
   assert.equal(ytmHost.isViewVisible(), false);
   assert.equal(replacementChecks, 3, "reverts immediately to uncached calls when turned OFF");
+  AppState.isOptimizedScrollHostEnabled = prevOptimizedScrollHost;
 }
 
 // -- Incomplete DOM never freezes partial cache --------------------------

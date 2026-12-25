@@ -25,7 +25,7 @@ export interface VideoQualitySettings {
 
 export const DEFAULT_VIDEO_QUALITY_SETTINGS: VideoQualitySettings = {
   isHighResolutionVideoEnabled: false,
-  isOptimizedVideoQualityEnabled: false,
+  isOptimizedVideoQualityEnabled: true,
   isVideoQualityStallRecoveryEnabled: true,
   preferredVideoQuality: "auto",
 };
@@ -35,7 +35,7 @@ export function normalizeVideoQualitySettings(
 ): VideoQualitySettings {
   return {
     isHighResolutionVideoEnabled: raw.isHighResolutionVideoEnabled === true,
-    isOptimizedVideoQualityEnabled: raw.isOptimizedVideoQualityEnabled === true,
+    isOptimizedVideoQualityEnabled: raw.isOptimizedVideoQualityEnabled !== false,
     isVideoQualityStallRecoveryEnabled: raw.isVideoQualityStallRecoveryEnabled !== false,
     preferredVideoQuality:
       typeof raw.preferredVideoQuality === "string" && Object.hasOwn(VIDEO_QUALITIES, raw.preferredVideoQuality)

@@ -291,23 +291,23 @@ function applyFastDockProximitySetting(enabled: boolean): void {
 export function loadPerformanceSettings(): void {
   getStorage(
     {
-      isVisibilityCacheEnabled: false,
+      isVisibilityCacheEnabled: true,
       isAdCheckEnabled: false,
-      isOptimizedScrollHostEnabled: false,
+      isOptimizedScrollHostEnabled: true,
       isOptimizedProgressBarEnabled: false,
-      isFastPipArtworkEnabled: false,
-      isIdleTickSuspensionEnabled: false,
-      isFastDockProximityEnabled: false,
+      isFastPipArtworkEnabled: true,
+      isIdleTickSuspensionEnabled: true,
+      isFastDockProximityEnabled: true,
       ...RENDERER_MODE_DEFAULTS,
     },
     items => {
-      applyVisibilityCacheSetting(items.isVisibilityCacheEnabled === true);
+      applyVisibilityCacheSetting(items.isVisibilityCacheEnabled !== false);
       applyAdCheckSetting(items.isAdCheckEnabled === true);
-      applyOptimizedScrollHostSetting(items.isOptimizedScrollHostEnabled === true);
+      applyOptimizedScrollHostSetting(items.isOptimizedScrollHostEnabled !== false);
       applyOptimizedProgressBarSetting(items.isOptimizedProgressBarEnabled === true);
-      applyFastPipArtworkSetting(items.isFastPipArtworkEnabled === true);
-      applyIdleTickSuspensionSetting(items.isIdleTickSuspensionEnabled === true);
-      applyFastDockProximitySetting(items.isFastDockProximityEnabled === true);
+      applyFastPipArtworkSetting(items.isFastPipArtworkEnabled !== false);
+      applyIdleTickSuspensionSetting(items.isIdleTickSuspensionEnabled !== false);
+      applyFastDockProximitySetting(items.isFastDockProximityEnabled !== false);
       void applyRendererModeSettings(items);
     }
   );
@@ -320,25 +320,25 @@ export function initPerformanceSettingsListener(): () => void {
   const onStorageChanged = (changes: Record<string, chrome.storage.StorageChange>, areaName: string): void => {
     if (areaName !== "local") return;
     if ("isVisibilityCacheEnabled" in changes) {
-      applyVisibilityCacheSetting(changes.isVisibilityCacheEnabled.newValue === true);
+      applyVisibilityCacheSetting(changes.isVisibilityCacheEnabled.newValue !== false);
     }
     if ("isAdCheckEnabled" in changes) {
       applyAdCheckSetting(changes.isAdCheckEnabled.newValue === true);
     }
     if ("isOptimizedScrollHostEnabled" in changes) {
-      applyOptimizedScrollHostSetting(changes.isOptimizedScrollHostEnabled.newValue === true);
+      applyOptimizedScrollHostSetting(changes.isOptimizedScrollHostEnabled.newValue !== false);
     }
     if ("isOptimizedProgressBarEnabled" in changes) {
       applyOptimizedProgressBarSetting(changes.isOptimizedProgressBarEnabled.newValue === true);
     }
     if ("isFastPipArtworkEnabled" in changes) {
-      applyFastPipArtworkSetting(changes.isFastPipArtworkEnabled.newValue === true);
+      applyFastPipArtworkSetting(changes.isFastPipArtworkEnabled.newValue !== false);
     }
     if ("isIdleTickSuspensionEnabled" in changes) {
-      applyIdleTickSuspensionSetting(changes.isIdleTickSuspensionEnabled.newValue === true);
+      applyIdleTickSuspensionSetting(changes.isIdleTickSuspensionEnabled.newValue !== false);
     }
     if ("isFastDockProximityEnabled" in changes) {
-      applyFastDockProximitySetting(changes.isFastDockProximityEnabled.newValue === true);
+      applyFastDockProximitySetting(changes.isFastDockProximityEnabled.newValue !== false);
     }
     if ("isStylizedAnimationsEnabled" in changes) {
       applyStylizedAnimationsSetting(changes.isStylizedAnimationsEnabled.newValue !== false);
