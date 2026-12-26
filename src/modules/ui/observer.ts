@@ -15,6 +15,8 @@ import { syncKaraoke, tickKaraoke } from "@modules/karaoke/karaokeView";
 import { isKaraokeActive } from "@modules/karaoke/state";
 import { refitPlayerPanel } from "@modules/ui/layout/playerRefit";
 import { refreshThemeFullscreen } from "@modules/ui/lyricsRenderer";
+import { setArtworkTrack } from "@modules/ui/animatedArtwork";
+import { setThemeArtwork } from "@modules/ui/mediaColors";
 import { preFetchLyrics, refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import {
   getArtworkMetadata,
@@ -26,6 +28,8 @@ import {
 import type { ThumbnailElement } from "@modules/lyrics/requestSniffer/NextResponse";
 import { onAutoSwitchEnabled, onFullScreenDisabled, wakeDockIdle } from "@modules/settings/settings";
 import { adjustLyricOffset, OFFSET_STEP, OFFSET_STEP_LARGE } from "@modules/ui/lyricsDock/offset";
+import { registerAnimationLoopSync, shouldRunAnimationLoop } from "@modules/ui/idleTickSuspension";
+import { updateDockFrost } from "@modules/ui/lyricsDock/frost";
 import {
   currentPlayback,
   mainView,
@@ -33,7 +37,6 @@ import {
   runWithScopedMainViewVisibility,
   tickMainView,
 } from "@modules/ui/mainLyricsView";
-import { registerAnimationLoopSync, shouldRunAnimationLoop } from "@modules/ui/idleTickSuspension";
 import { preloadArtwork } from "@modules/ui/pictureInPicture/lyricsView";
 import { preloadFastPipNextArtwork } from "@modules/ui/pictureInPicture/fastArtwork";
 import { revealQueueAutoplaySection } from "@modules/ui/queueAutoplay";
@@ -103,6 +106,7 @@ function shouldRunMainAnimationLoop(): boolean {
 function syncPlayback(): void {
   window.clearTimeout(recheck);
   recheck = undefined;
+  updateDockFrost();
   const snapshot = AppState.playbackSnapshot;
   if (!snapshot || (document.visibilityState !== "visible" && !AppState.isPictureInPictureOpen)) return;
 
@@ -450,6 +454,9 @@ export function initializeLyrics(): void {
   hasInitializedLyrics = true;
 
   document.addEventListener("fullscreenchange", refreshFullscreenThemes);
+  document.addEventListener("braccato:dynamic-range", event => {
+    refreshInstrumentalFilter({ hdr: (event as CustomEvent<{ hdr: boolean }>).detail.hdr });
+  });
   document.addEventListener("visibilitychange", () => {
     invalidateViewVisibilityCache();
     mainView.noteVisibilityChange?.();
@@ -477,6 +484,8 @@ export function initializeLyrics(): void {
       AppState.lastVideoId = currentVideoId;
       AppState.lastVideoDetails = currentVideoDetails;
       resetThumbnailState();
+      setThemeArtwork();
+      setArtworkTrack();
       if (!detail.song || !detail.artist) {
         logCore("Lyrics switched: Still waiting for metadata ", detail.videoId);
         return;
@@ -495,9 +504,21 @@ export function initializeLyrics(): void {
       const videoIdAtStart = detail.videoId;
       console.info(`[Image] Song changed to videoId: ${detail.videoId}`);
 
+      const applyArtworkTrack = (
+        songMetadata: { title?: string; artist?: string; album?: string; durationMs?: number } | null
+      ): void => {
+        setArtworkTrack({
+          title: songMetadata?.title || detail.song,
+          artist: songMetadata?.artist || detail.artist,
+          album: songMetadata?.album || "",
+          duration: Math.round(songMetadata?.durationMs ? songMetadata.durationMs / 1000 : Number(detail.duration)),
+        });
+      };
+
       const tryApplyThumbnail = (smallThumb: ThumbnailElement | null): boolean => {
         if (smallThumb?.url) {
           console.info(`[Image] Using sniffed metadata thumbnail for ${detail.videoId}: ${smallThumb.url}`);
+          setThemeArtwork(smallThumb.url);
           addThumbnail(smallThumb);
           return true;
         }
@@ -506,6 +527,7 @@ export function initializeLyrics(): void {
         // Check if native DOM URL has actually updated (different from previous song's loaded thumbnail)
         if (nativeUrl && (!lastThumb || nativeUrl !== lastThumb.url)) {
           console.info(`[Image] Using YouTube DOM native thumbnail for ${detail.videoId}: ${nativeUrl}`);
+          setThemeArtwork(nativeUrl);
           addThumbnail({ url: nativeUrl, width: 544, height: 544 });
           return true;
         }
@@ -513,10 +535,13 @@ export function initializeLyrics(): void {
       };
       // 1. Instant check: if metadata is already available in RAM cache
       getArtworkMetadata(detail.videoId, 1, abortController.signal).then(songMetadata => {
-        if (AppState.lastVideoId !== videoIdAtStart) return;
+        if (abortController.signal.aborted || AppState.lastVideoId !== videoIdAtStart) return;
 
-        if (songMetadata && tryApplyThumbnail(songMetadata.smallThumbnail)) {
-          return;
+        if (songMetadata) {
+          applyArtworkTrack(songMetadata);
+          if (tryApplyThumbnail(songMetadata.smallThumbnail)) {
+            return;
+          }
         }
 
         // 2. Fast path: try applying native DOM thumbnail immediately (if already updated)
@@ -540,11 +565,12 @@ export function initializeLyrics(): void {
         // 4. Poll getArtworkMetadata in background (up to 10s for slow network)
         getArtworkMetadata(detail.videoId, 500, abortController.signal).then(delayedMetadata => {
           if (pollInterval) clearInterval(pollInterval);
-          if (AppState.lastVideoId !== videoIdAtStart) return;
+          if (abortController.signal.aborted || AppState.lastVideoId !== videoIdAtStart) return;
 
+          applyArtworkTrack(delayedMetadata);
           if (!tryApplyThumbnail(delayedMetadata?.smallThumbnail || null) && !resolved) {
             console.warn(`[Image] Failed to resolve any new thumbnail for ${detail.videoId}, falling back to showYtThumbnail`);
-            showYtThumbnail();
+            setThemeArtwork(showYtThumbnail());
           }
         });
       });
@@ -593,6 +619,7 @@ export function initializeLyrics(): void {
  * Manages autoscroll pause/resume functionality.
  */
 export function scrollEventHandler(): void {
+  updateDockFrost();
   const tabSelector = AppState.lyricData?.tabSelector;
   if (!tabSelector || tabSelector.getAttribute("aria-selected") !== "true" || !AppState.areLyricsTicking) {
     return;

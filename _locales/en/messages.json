@@ -88,6 +88,10 @@
     "description": "Popup General tab: one-line description on the What's new shortcut"
   },
 
+  "options_display_backgroundTab": {
+    "message": "Background",
+    "description": "Header tab in Display for player background settings"
+  },
   "options_display_fullscreenTab": {
     "message": "Fullscreen",
     "description": "Header tab in Display for fullscreen settings"
@@ -290,9 +294,21 @@
     "message": "Show music video",
     "description": "Toggle label, shown inside the floating lyrics window settings, for playing the music video in the floating window while YouTube Music is in video mode"
   },
-  "options_display_shadersPromo": {
-    "message": "Show link to Better Lyrics Shaders",
-    "description": "Toggle label for the Shaders companion link shown in the lyrics footer"
+  "options_display_animatedAlbumArt": {
+    "message": "Animated album art",
+    "description": "Play a looping cover in Song mode when one is available."
+  },
+  "options_display_animatedAlbumArtHint": {
+    "message": "Sends song, artist, album and duration to artwork.boidu.dev to find animated covers.",
+    "description": "Privacy disclosure for the optional animated album art lookup."
+  },
+  "options_display_gpuBackground": {
+    "message": "Animated player background (experimental WebGPU)",
+    "description": "Enable the built-in animated player background."
+  },
+  "options_display_gpuBackgroundHdr": {
+    "message": "Allow HDR highlights in the animated background",
+    "description": "Allow supported displays to show extended highlights in the built-in background."
   },
   "options_display_unisonActions": {
     "message": "Lyrics controls dock",
@@ -931,6 +947,26 @@
     "message": "Spicy Lyrics",
     "description": "Spicy Lyrics provider name"
   },
+  "lyrics_accelerationOff": {
+    "message": "Lyrics can't load without graphics acceleration",
+    "description": "Heading shown in place of the lyrics when the browser has neither WebGPU nor WebGL2, usually because graphics acceleration is off"
+  },
+  "lyrics_accelerationOffAlreadyOn": {
+    "message": "If it's already on, try updating your browser or graphics driver.",
+    "description": "Last line under lyrics_accelerationOff in every browser. 'It' is the graphics acceleration setting"
+  },
+  "lyrics_accelerationOffHintChromium": {
+    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → System, under \"Use graphics acceleration when available\". Relaunch your browser and your lyrics should be back.",
+    "description": "Text under lyrics_accelerationOff in Chrome and other Chromium browsers. The quoted setting name is Chrome's own English label"
+  },
+  "lyrics_accelerationOffHintEdge": {
+    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → System and performance, under \"Use graphics acceleration when available\". Restart Edge and your lyrics should be back.",
+    "description": "Text under lyrics_accelerationOff in Microsoft Edge. The quoted setting name is Edge's own English label"
+  },
+  "lyrics_accelerationOffHintFirefox": {
+    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → General → Performance: untick \"Use recommended performance settings\", then tick \"Use hardware acceleration when available\". Restart Firefox and your lyrics should be back.",
+    "description": "Text under lyrics_accelerationOff in Firefox. The quoted setting names are Firefox's own English labels"
+  },
   "lyrics_syncedBy": {
     "message": "Synced by",
     "description": "Label in the lyrics footer and karaoke end card, before the name of the person who made the timed lyrics"
@@ -984,18 +1020,6 @@
   "options_detail_viewOnGitHub": {
     "message": "View on GitHub",
     "description": "View on GitHub link text"
-  },
-  "options_detail_shaderInfo": {
-    "message": "This theme includes a shader config.",
-    "description": "Shader info text prefix"
-  },
-  "options_detail_downloadShader": {
-    "message": "Download shader.json",
-    "description": "Download shader link text"
-  },
-  "options_detail_shaderImportSuffix": {
-    "message": "and import it in",
-    "description": "Shader import suffix text before Better Lyrics Shaders link"
   },
 
   "marketplace_pageTitle": {
@@ -1069,14 +1093,6 @@
     "description": "Show not installed themes"
   },
 
-  "marketplace_options": {
-    "message": "Options",
-    "description": "Options filter group label"
-  },
-  "marketplace_hasShaders": {
-    "message": "Has shaders",
-    "description": "Filter for themes with shaders"
-  },
 
   "marketplace_installFromUrl": {
     "message": "Install from URL",
@@ -1138,10 +1154,6 @@
     "description": "Active theme indicator"
   },
 
-  "marketplace_shadersBadge": {
-    "message": "Shaders",
-    "description": "Shaders badge text"
-  },
   "marketplace_githubBadge": {
     "message": "GitHub",
     "description": "GitHub badge text"
@@ -1255,10 +1267,6 @@
     "message": "Show not installed",
     "description": "Show not installed shortcut"
   },
-  "marketplace_shortcutsToggleShaders": {
-    "message": "Toggle shaders",
-    "description": "Toggle shaders shortcut"
-  },
 
   "marketplace_shortcutsDetails": {
     "message": "Theme details",
@@ -1301,10 +1309,6 @@
   "marketplace_ratingFailed": {
     "message": "Failed to submit rating",
     "description": "Rating submission error"
-  },
-  "marketplace_shaderFetchFailed": {
-    "message": "Failed to fetch shader config",
-    "description": "Shader fetch error"
   },
   "marketplace_applyFailed": {
     "message": "Failed to apply theme",
@@ -1566,10 +1570,6 @@
     "description": "Search on Genius button text"
   },
 
-  "lyrics_getShaders": {
-    "message": "Get Better Lyrics Shaders",
-    "description": "Footer button text linking to the Better Lyrics Shaders companion extension"
-  },
 
   "lyrics_searching": {
     "message": "Better Lyrics is searching for lyrics...",
@@ -1594,22 +1594,6 @@
   "lyrics_notFound": {
     "message": "No lyrics found for this song",
     "description": "Message when no lyrics are available"
-  },
-  "lyrics_rendererUnavailable": {
-    "message": "Lyrics need WebGPU or WebGL2",
-    "description": "Shown when neither WebGPU nor WebGL2 is available"
-  },
-  "lyrics_rendererUnavailableHintChromium": {
-    "message": "Use a browser and graphics driver that support WebGPU or WebGL2. Turn on \"Use graphics acceleration when available\" in Settings → System, then relaunch the browser.",
-    "description": "Hint under lyrics_rendererUnavailable in Chrome and other Chromium browsers. The quoted setting name is Chrome's own English label"
-  },
-  "lyrics_rendererUnavailableHintEdge": {
-    "message": "Use a browser and graphics driver that support WebGPU or WebGL2. Turn on \"Use graphics acceleration when available\" in Settings → System and performance, then restart Edge.",
-    "description": "Hint under lyrics_rendererUnavailable in Microsoft Edge. The quoted setting name is Edge's own English label"
-  },
-  "lyrics_rendererUnavailableHintFirefox": {
-    "message": "Use a browser and graphics driver that support WebGPU or WebGL2. In Settings → General → Performance, untick \"Use recommended performance settings\", tick \"Use hardware acceleration when available\", then restart Firefox.",
-    "description": "Hint under lyrics_rendererUnavailable in Firefox. The quoted setting names are Firefox's own English labels"
   },
   "lyrics_resumeAutoscroll": {
     "message": "Resume autoscroll",
@@ -1676,6 +1660,18 @@
         "example": "GitHub"
       }
     }
+  },
+  "options_about_legalHeading": {
+    "message": "Legal",
+    "description": "About page heading for the privacy policy and terms of service"
+  },
+  "options_about_privacyPolicy": {
+    "message": "Privacy Policy",
+    "description": "About page link to the Better Lyrics privacy policy"
+  },
+  "options_about_termsOfService": {
+    "message": "Terms of Service",
+    "description": "About page link to the Better Lyrics terms of service"
   },
   "options_about_communityHeading": {
     "message": "Community",
@@ -3161,13 +3157,61 @@
     "message": "Keyframes",
     "description": "Type of a named animation in Rics editor help."
   },
+  "options_editor_docs_video_primary": {
+    "message": "Use the main video accent, falling back to the cover accent and then white.",
+    "description": "Rics editor help for video.primary."
+  },
+  "options_editor_docs_video_primary_type": {
+    "message": "Color",
+    "description": "Type of video.primary in Rics editor help."
+  },
+  "options_editor_docs_video_secondary": {
+    "message": "Use the contrasting video accent, falling back to the cover accent and then white.",
+    "description": "Rics editor help for video.secondary."
+  },
+  "options_editor_docs_video_secondary_type": {
+    "message": "Color",
+    "description": "Type of video.secondary in Rics editor help."
+  },
+  "options_editor_docs_video_dominant": {
+    "message": "Use the most common video color, falling back to the cover color and then white.",
+    "description": "Rics editor help for video.dominant."
+  },
+  "options_editor_docs_video_dominant_type": {
+    "message": "Color",
+    "description": "Type of video.dominant in Rics editor help."
+  },
+  "options_editor_docs_video_brightness": {
+    "message": "Scale glow opacity by the video highlight brightness from 0 to 1. Defaults to 1.",
+    "description": "Rics editor help for video.brightness."
+  },
+  "options_editor_docs_video_brightness_type": {
+    "message": "Fraction · 0–1",
+    "description": "Type of video.brightness in Rics editor help."
+  },
   "options_editor_docs_album": {
-    "message": "Use the album’s primary color.",
+    "message": "Use the main accent color from the cover art.",
     "description": "Rics editor description of album.primary."
   },
   "options_editor_docs_album_type": {
     "message": "Color",
     "description": "Type of album.primary in Rics editor help."
+  },
+  "options_editor_docs_album_secondary": {
+    "message": "Use a second color that differs from the primary accent.",
+    "description": "Rics editor description of album.secondary."
+  },
+  "options_editor_docs_album_secondary_type": {
+    "message": "Color",
+    "description": "Type of album.secondary in Rics editor help."
+  },
+  "options_editor_docs_album_dominant": {
+    "message": "Use the most common color in the cover art.",
+    "description": "Rics editor description of album.dominant."
+  },
+  "options_editor_docs_album_dominant_type": {
+    "message": "Color",
+    "description": "Type of album.dominant in Rics editor help."
   },
   "options_editor_docs_all": {
     "message": "All targets and focus",
@@ -3958,11 +4002,11 @@
     "description": "Value type for progress in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_direction": {
-    "message": "Follow the reading direction of the text.",
+    "message": "Turn the highlight ramp relative to the reading direction.",
     "description": "Explanation for direction in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_direction_type": {
-    "message": "auto",
+    "message": "auto or degrees",
     "description": "Value type for direction in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_start_from": {
@@ -4109,13 +4153,21 @@
     "message": "Angle · deg",
     "description": "Value type for hue-rotate in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_hdr_gain": {
-    "message": "Raise highlight brightness on HDR displays.",
-    "description": "Explanation for hdr-gain in Rics editor help. Keep code identifiers unchanged."
+  "options_editor_docs_property_edge_color": {
+    "message": "Tint the moving edge inside the sung text. Alpha controls the tint strength. The glow is independent.",
+    "description": "Explanation for edge-color in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_hdr_gain_type": {
-    "message": "Multiplier · 1–4",
-    "description": "Value type for hdr-gain in Rics editor help. Keep code identifiers unchanged."
+  "options_editor_docs_property_edge_color_type": {
+    "message": "Sweep color",
+    "description": "Value type for edge-color in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_edge_trail_half_life": {
+    "message": "Halve the remaining edge tint at this interval after the sweep passes each point. Defaults to 200ms.",
+    "description": "Explanation for edge-trail-half-life in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_edge_trail_half_life_type": {
+    "message": "Positive time · ms or s",
+    "description": "Value type for edge-trail-half-life in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_expression_strength": {
     "message": "Scale automatic responses to lyric-author cues.",
@@ -4341,29 +4393,29 @@
     "message": "Viewport fraction · 0–1",
     "description": "Value type for target pip-target in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_early_seconds": {
+  "options_editor_docs_property_early": {
     "message": "Look ahead to group nearby lines.",
-    "description": "Explanation for early-seconds in Rics editor help. Keep code identifiers unchanged."
+    "description": "Explanation for early in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_early_seconds_type": {
-    "message": "Number · seconds",
-    "description": "Value type for early-seconds in Rics editor help. Keep code identifiers unchanged."
+  "options_editor_docs_property_early_type": {
+    "message": "Time · ms or s",
+    "description": "Value type for early in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_passive_scroll_seconds_per_line": {
+  "options_editor_docs_property_passive_scroll_line_duration": {
     "message": "Set the reading pace for untimed lyrics.",
-    "description": "Explanation for passive-scroll-seconds-per-line in Rics editor help. Keep code identifiers unchanged."
+    "description": "Explanation for passive-scroll-line-duration in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_passive_scroll_seconds_per_line_type": {
-    "message": "Number · seconds per line",
-    "description": "Value type for passive-scroll-seconds-per-line in Rics editor help. Keep code identifiers unchanged."
+  "options_editor_docs_property_passive_scroll_line_duration_type": {
+    "message": "Time per line · ms or s",
+    "description": "Value type for passive-scroll-line-duration in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_passive_scroll_bottom_pause_s": {
+  "options_editor_docs_property_passive_scroll_bottom_pause": {
     "message": "Set the interval for this phase of playback.",
-    "description": "Explanation for passive-scroll-bottom-pause-s passive-scroll-top-pause-s passive-scroll-reset-duration-s lyric-ending-threshold-s in Rics editor help. Keep code identifiers unchanged."
+    "description": "Explanation for passive-scroll-bottom-pause passive-scroll-top-pause passive-scroll-reset-duration lyric-ending-threshold in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_passive_scroll_bottom_pause_s_type": {
-    "message": "Number · seconds",
-    "description": "Value type for passive-scroll-bottom-pause-s passive-scroll-top-pause-s passive-scroll-reset-duration-s lyric-ending-threshold-s in Rics editor help. Keep code identifiers unchanged."
+  "options_editor_docs_property_passive_scroll_bottom_pause_type": {
+    "message": "Time · ms or s",
+    "description": "Value type for passive-scroll-bottom-pause passive-scroll-top-pause passive-scroll-reset-duration lyric-ending-threshold in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_preplay": {
     "message": "Choose the line appearance before playback.",
@@ -4772,5 +4824,301 @@
   "options_editor_docs_property_layerOpacity_type": {
     "message": "Number · 0–1",
     "description": "Value type for layerOpacity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_hdr": {
+    "message": "Match extended WebGPU output or its SDR fallback.",
+    "description": "Explanation for hdr sdr in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_hdr_type": {
+    "message": "Display range",
+    "description": "Value type for hdr sdr in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_handoff": {
+    "message": "Blend between competing motion values when the winner changes. Defaults to 100ms.",
+    "description": "Explanation for handoff in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_handoff_type": {
+    "message": "Time · 0ms–5s",
+    "description": "Value type for handoff in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_rotate": {
+    "message": "Rotate clockwise or shear around transform-origin. Skews clamp to ±80 degrees.",
+    "description": "Explanation for rotate skew-x skew-y in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_rotate_type": {
+    "message": "Angle · degrees",
+    "description": "Value type for rotate skew-x skew-y in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_transform_origin": {
+    "message": "Place the pivot relative to the glyph box.",
+    "description": "Explanation for transform-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_transform_origin_type": {
+    "message": "Two percentages or fractions",
+    "description": "Value type for transform-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_axis_wdth": {
+    "message": "Use axis-TAG with a supported four-character tag. Up to 17 stages per axis.",
+    "description": "Explanation for axis-wdth axis-ROND axis-opsz axis-slnt in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_axis_wdth_type": {
+    "message": "Font axis · design units",
+    "description": "Value type for axis-wdth axis-ROND axis-opsz axis-slnt in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_shadow_x": {
+    "message": "Move or soften the animated text shadow.",
+    "description": "Explanation for shadow-x shadow-y shadow-blur in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_shadow_x_type": {
+    "message": "Length · px",
+    "description": "Value type for shadow-x shadow-y shadow-blur in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_glow_opacity": {
+    "message": "Scale each letter’s glow opacity.",
+    "description": "Explanation for glow-opacity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_glow_opacity_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for glow-opacity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_mix_color": {
+    "message": "Interpolate colors in OKLab using a formula for the fraction.",
+    "description": "Explanation for mix-color in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_mix_color_type": {
+    "message": "Two colors and a fraction · 0…1",
+    "description": "Value type for mix-color in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_paintFeather": {
+    "message": "Soften the moving sweep on a glyph.",
+    "description": "Explanation for paintFeather in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_paintFeather_type": {
+    "message": "Length · px",
+    "description": "Value type for paintFeather in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_paintShadow": {
+    "message": "Animate one text shadow in pixels. Use shadow-color for a separate color track.",
+    "description": "Explanation for paintShadow in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_paintShadow_type": {
+    "message": "X Y blur and color",
+    "description": "Value type for paintShadow in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_credits_hover": {
+    "message": "Override the songwriter text color and opacity while the pointer is over the credits row.",
+    "description": "Explanation for credits:hover in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_credits_hover_type": {
+    "message": "State",
+    "description": "Value type for credits:hover in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_leadBlurDuration": {
+    "message": "Ease to the lead blur by focus activation. A formula can use the upcoming line’s duration.",
+    "description": "Explanation for leadBlurDuration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_leadBlurDuration_type": {
+    "message": "Time · ms or s, ≥ 0",
+    "description": "Value type for leadBlurDuration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_leadBlurEasing": {
+    "message": "Shape the transition to lead-blur during lead-blur-duration.",
+    "description": "Explanation for leadBlurEasing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_leadBlurEasing_type": {
+    "message": "Easing curve",
+    "description": "Value type for leadBlurEasing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_creditsGap": {
+    "message": "Leave room above the songwriter credits in scrolling layouts.",
+    "description": "Explanation for creditsGap in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_creditsGap_type": {
+    "message": "Length · px or em, ≥ 0",
+    "description": "Value type for creditsGap in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_filterStep": {
+    "message": "Use lines with a time to finish the upcoming line’s filter transition by focus activation.",
+    "description": "Explanation for filterStep in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_filterStep_type": {
+    "message": "Lines or time",
+    "description": "Value type for filterStep in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_artwork": {
+    "message": "Style the background in Song mode.",
+    "description": "Explanation for artwork in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_artwork_type": {
+    "message": "Cover",
+    "description": "Value type for artwork in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_background": {
+    "message": "Adjust the optional GPU background.",
+    "description": "Explanation for background in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_background_type": {
+    "message": "Player",
+    "description": "Value type for background in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_media": {
+    "message": "Set how the lyric palette follows the video.",
+    "description": "Explanation for media in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_media_type": {
+    "message": "Palette",
+    "description": "Value type for media in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_video": {
+    "message": "Control how new video frames affect this surface.",
+    "description": "Explanation for video in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_video_type": {
+    "message": "Video",
+    "description": "Value type for video in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_animation_speed": {
+    "message": "Set the speed of the background motion.",
+    "description": "Explanation for animation-speed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_animation_speed_type": {
+    "message": "Number · 0–4",
+    "description": "Value type for animation-speed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_artTransition": {
+    "message": "Crossfade between covers.",
+    "description": "Explanation for artTransition in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_artTransition_type": {
+    "message": "Time · 0–5000 ms",
+    "description": "Value type for artTransition in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_auto_dim": {
+    "message": "Dim bright frames and covers.",
+    "description": "Explanation for auto-dim in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_auto_dim_type": {
+    "message": "Boolean",
+    "description": "Value type for auto-dim in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_blur_passes": {
+    "message": "Number of blur passes per capture.",
+    "description": "Explanation for blur-passes in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_blur_passes_type": {
+    "message": "Integer · 0–40",
+    "description": "Value type for blur-passes in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_brightness_interval": {
+    "message": "Minimum time between dimming samples. Zero measures each capture.",
+    "description": "Explanation for brightness-interval in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_brightness_interval_type": {
+    "message": "Time · 0–1000 ms",
+    "description": "Value type for brightness-interval in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_brightness_transition": {
+    "message": "Ease changes in background brightness.",
+    "description": "Explanation for brightness-transition in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_brightness_transition_type": {
+    "message": "Time · 0–2000 ms",
+    "description": "Value type for brightness-transition in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_color_smoothing": {
+    "message": "Blend successive colors over time. Zero disables blending.",
+    "description": "Explanation for color-smoothing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_color_smoothing_type": {
+    "message": "Time · 0–2000 ms",
+    "description": "Value type for color-smoothing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_color_stability": {
+    "message": "Keep a similar lyric accent until a challenger beats its score by this margin.",
+    "description": "Explanation for color-stability in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_color_stability_type": {
+    "message": "Percentage · 0–100%",
+    "description": "Value type for color-stability in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dim_strength": {
+    "message": "Set how strongly to dim highlights.",
+    "description": "Explanation for dim-strength in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dim_strength_type": {
+    "message": "Number · 0–1",
+    "description": "Value type for dim-strength in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dithering": {
+    "message": "Add subtle grain to reduce banding.",
+    "description": "Explanation for dithering in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dithering_type": {
+    "message": "Number · 0–0.1",
+    "description": "Value type for dithering in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_framerate": {
+    "message": "Limit background draws (30 by default, native with less blur or faster motion) or video samples per second. Zero sets no limit of its own, but video samples never outpace the background.",
+    "description": "Explanation for framerate in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_framerate_type": {
+    "message": "native or FPS",
+    "description": "Value type for framerate in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hdr_dithering": {
+    "message": "Scale the grain in HDR mode.",
+    "description": "Explanation for hdr-dithering in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hdr_dithering_type": {
+    "message": "Number · 0–2",
+    "description": "Value type for hdr-dithering in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_highlight_gain": {
+    "message": "Boost highlights on an HDR background.",
+    "description": "Explanation for highlight-gain in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_highlight_gain_type": {
+    "message": "Number · 1–2",
+    "description": "Value type for highlight-gain in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_sample_width": {
+    "message": "Set the video sampling grid dimension in pixels.",
+    "description": "Explanation for sample-width sample-height in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_sample_width_type": {
+    "message": "Integer · 32–512",
+    "description": "Value type for sample-width sample-height in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_saturation": {
+    "message": "Adjust the intensity of the background colors.",
+    "description": "Explanation for saturation in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_saturation_type": {
+    "message": "Number · 0–3",
+    "description": "Value type for saturation in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_scene_cut": {
+    "message": "Skip lyric color smoothing and stability on abrupt scene changes.",
+    "description": "Explanation for scene-cut in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_scene_cut_type": {
+    "message": "Boolean",
+    "description": "Value type for scene-cut in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_warp_intensity": {
+    "message": "Set how much to distort the image.",
+    "description": "Explanation for warp-intensity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_warp_intensity_type": {
+    "message": "Number · 0–1",
+    "description": "Value type for warp-intensity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_brightness_sample_size": {
+    "message": "Override the video color and brightness grid with a square of this size.",
+    "description": "Explanation for brightness-sample-size in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_brightness_sample_size_type": {
+    "message": "Integer · 8–64",
+    "description": "Value type for brightness-sample-size in Rics editor help. Keep code identifiers unchanged."
   }
 }

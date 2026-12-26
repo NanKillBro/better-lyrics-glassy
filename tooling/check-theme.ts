@@ -4,10 +4,10 @@ import { compileWithDetails } from "rics";
 import { DEFAULT_THEME_FILE, compileForPlayback, editableTheme } from "@core/lyricsTheme/defaults";
 import { compileTheme } from "@core/lyricsTheme/compile";
 import { resolveSettings, sourceSync, instrumentalFilter } from "@core/lyricsTheme/state";
-import { initSync } from "@theme-compiler/lyrics_theme.js";
+import { initSync } from "@braccato/theme-compiler/web";
 import { readFileSync } from "node:fs";
 
-initSync({ module: readFileSync(new URL("../theme-compiler/pkg/lyrics_theme_bg.wasm", import.meta.url)) });
+initSync({ module: readFileSync(new URL(import.meta.resolve("@braccato/theme-compiler/lyrics_theme_bg.wasm"))) });
 
 const legacy = '/* @lyrics { } */ svg line { content: "@lyrics"; stroke: red; }';
 assert.equal(compileTheme(legacy).css, compileWithDetails(legacy).css);
@@ -61,6 +61,29 @@ assert.match(css, /transform: translateY\(-0.15em\) scale\(1.12\);/);
 assert.match(css, /50% \{\s*transform: scale\(1.08\);/);
 assert.match(css, /--blyrics-syllable-animation: [\w-]+ expression\(intensity\);/);
 assert.match(css, /50% \{\s*font-weight: 700;/);
+
+for (const [section, previous, current, setting] of [
+  ["scroll", "early-seconds", "early", "early-scroll-consider-s"],
+  ["panel", "passive-scroll-seconds-per-line", "passive-scroll-line-duration"],
+  ["panel", "passive-scroll-bottom-pause-s", "passive-scroll-bottom-pause"],
+  ["panel", "passive-scroll-reset-duration-s", "passive-scroll-reset-duration"],
+  ["panel", "passive-scroll-top-pause-s", "passive-scroll-top-pause"],
+  ["panel", "lyric-ending-threshold-s", "lyric-ending-threshold"],
+]) {
+  const declaration = `${previous}: 0.67`;
+  const original = `@lyrics { ${section} { ${declaration}; } }`;
+  const issue = compileTheme(original).errors[0]?.report;
+  assert.ok(issue, previous);
+  assert.equal(issue.code, "LY002");
+  assert.equal(original.slice(issue.from, issue.to), declaration);
+  assert.equal(issue.replacement, `${current}: 670ms`);
+  const fixed = original.slice(0, issue.from) + issue.replacement + original.slice(issue.to);
+  for (const time of ["670ms", "670", "0.67s"]) {
+    const result = compileTheme(fixed.replace("670ms", time));
+    assert.deepEqual(result.errors, []);
+    assert.equal(parseThemeConfig(result.css).get(`blyrics-${setting ?? previous}`), "0.67", current);
+  }
+}
 
 const typo = source.replace("long-wrap-threshold", "long-wrap-threshol");
 assert.equal(compileTheme(typo).errors[0].start?.offset, typo.indexOf("long-wrap-threshol"));
@@ -126,6 +149,15 @@ const scoped = compileTheme(`
 assert.deepEqual(scoped.errors, []);
 const state = { sync: "richsync" as const, playing: true, fullscreen: false };
 const rules = scoped.rules!;
+const rangeRules = compileTheme(`@lyrics {
+  when hdr and playing { panel { hide-instrumental-only: true; } }
+  when sdr { panel { hide-instrumental-only: false; } }
+}`);
+assert.deepEqual(rangeRules.errors, []);
+assert.ok(rangeRules.rules);
+assert.deepEqual(instrumentalFilter(rangeRules.rules, true, false), new Set());
+assert.deepEqual(instrumentalFilter(rangeRules.rules, true, false, [], true), new Set(["richsync", "synced", "none"]));
+assert.deepEqual(instrumentalFilter(rangeRules.rules, false, false, [], true), new Set());
 const windowed = resolveSettings(rules, state);
 assert.equal(windowed.get("blyrics-long-word-wrap-threshold"), "8");
 assert.equal(windowed.get("blyrics-swipe-lead-ratio"), "0");
@@ -255,3 +287,53 @@ assert.ok(
     stops.some(({ values }) => values.width === "+0.125" && values["font-weight"] === "+400")
   )
 );
+
+const overlapping = `/* 🎵 */ @lyrics {
+  @keyframes lift { to { translate-y: -0.1em; } }
+  @keyframes extra { to { translate-y: -0.2em; } }
+  letter { animation: lift, extra; handoff: 120ms; }
+}`;
+const layered = compileTheme(overlapping);
+assert.deepEqual(layered.errors, []);
+assert.equal(layered.motionWarnings?.length, 1);
+const stackFix = layered.motionWarnings?.[0];
+assert.ok(stackFix?.replacement);
+assert.equal(overlapping.slice(stackFix.from, stackFix.to), "-0.2em");
+const fixedTheme = compileTheme(
+  overlapping.slice(0, stackFix.from) + stackFix.replacement + overlapping.slice(stackFix.to)
+);
+assert.deepEqual(fixedTheme.errors, []);
+assert.deepEqual(fixedTheme.motionWarnings, []);
+assert.match(fixedTheme.css, /--blyrics-letter-layers: translate-y -;/);
+
+const sunset = compileTheme(readFileSync(new URL("./fixtures/themes/SunsetFM.rics", import.meta.url), "utf8"));
+assert.deepEqual(sunset.errors, []);
+assert.deepEqual(sunset.motionWarnings, []);
+assert.match(sunset.css, /--blyrics-letter-layers: [^;]+ -;/);
+assert.match(sunset.css, /formula\(\+glow-radius px/);
+
+const videoPalette = compileTheme(readFileSync("benchmarks/media/video-palette.rics", "utf8"));
+assert.deepEqual(videoPalette.errors, []);
+const paletteRule = videoPalette.rules?.[0];
+assert.ok(paletteRule);
+assert.equal(paletteRule.settings["blyrics-shader-videoColorResponse"], "0");
+assert.equal(paletteRule.settings["blyrics-shader-mediaColorResponse"], "100");
+assert.equal(
+  paletteRule.values["--blyrics-lyric-active-color"],
+  "var(--blyrics-video-primary, var(--blyrics-album-primary, white))"
+);
+assert.equal(paletteRule.values["--blyrics-highlight-glow-opacity"], "var(--blyrics-video-brightness, 1)");
+
+const reference = JSON.parse(
+  readFileSync(new URL(import.meta.resolve("@braccato/theme-compiler/reference.json")), "utf8")
+);
+const styling = readFileSync("STYLING.md", "utf8");
+const skill = readFileSync("STYLING-SKILL.md", "utf8");
+const messages = JSON.parse(readFileSync("_locales/en/messages.json", "utf8"));
+for (const table of reference.tables) assert.ok(styling.includes(table), table.split("\n")[0]);
+for (const token of reference.skill) assert.ok(skill.includes("`" + token + "`"), token);
+assert.ok(skill.includes(styling.split("| Previous spelling |")[1].split("\n\n")[0]));
+for (const [key, [text]] of Object.entries<[string, string]>(reference.messages)) {
+  assert.equal(messages[key].message, text, key);
+  assert.ok(messages[key].description, key);
+}

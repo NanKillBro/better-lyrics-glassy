@@ -7,6 +7,7 @@ import {
   VIDEO_QUALITY_SETTINGS_EVENT,
   type VideoQualitySettings,
 } from "@modules/settings/videoQuality";
+import { isAdPlaying } from "@modules/ui/playerControls/playerBarControls";
 
 type PlayerVars = Record<string, unknown>;
 type PlayerMethod = (vars: PlayerVars, ...args: unknown[]) => unknown;
@@ -122,7 +123,7 @@ export function startVideoQualityPlayer(doc: Document = document, win: Window = 
   const isAdShowing = (): boolean => {
     if (api?.getAdState?.() === 1) return true;
     if (!settings?.isOptimizedVideoQualityEnabled) {
-      return Boolean(doc.querySelector(".ad-showing, ytmusic-player-bar[is-advertisement]"));
+      return Boolean(doc.getElementsByClassName("ad-showing").length || isAdPlaying(doc));
     }
     if (getPlayerHost()?.classList.contains("ad-showing")) return true;
     if (!cachedMoviePlayer?.isConnected && typeof doc.getElementById === "function") {
@@ -310,11 +311,22 @@ export function startVideoQualityPlayer(doc: Document = document, win: Window = 
   doc.addEventListener("pause", onPause, true);
   const observer = new MutationObserver(() => connect(false));
   observer.observe(doc, { childList: true, subtree: true });
-  const interval = win.setInterval(onPoll, 1000);
+  // -- Visible player polling --------------------------
+  let interval: number | undefined;
+  const visibility = () => {
+    win.clearInterval(interval);
+    interval = undefined;
+    if (doc.hidden) return;
+    interval = win.setInterval(onPoll, 1000);
+    connect(false);
+  };
+  doc.addEventListener("visibilitychange", visibility);
+  visibility();
   doc.dispatchEvent(new Event(VIDEO_QUALITY_REQUEST_EVENT));
   return () => {
     disposed = true;
     observer.disconnect();
+    doc.removeEventListener("visibilitychange", visibility);
     win.clearInterval(interval);
     unpatch?.();
     cachedPlayerHost = null;

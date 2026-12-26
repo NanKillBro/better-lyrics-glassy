@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "extension.config.js",
     "src/index.ts",
@@ -18,9 +18,9 @@
     "tooling/**/*.ts"
   ],
   "project": ["src/**/*.ts", "public/**/*.js", "tooling/**/*.ts", "tooling/**/*.mjs"],
+  "ignoreBinaries": ["chrome-webstore-upload", "rustc"],
   "ignoreDependencies": [
     "@braccato/core-legacy",
-    "@codemirror/language",
     "@typescript/lib-dom"
   ],
   "ignoreIssues": {

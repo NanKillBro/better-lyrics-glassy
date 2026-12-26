@@ -1,3 +1,4 @@
+declare const __BL_GPU_BACKGROUND__: boolean;
 // Function to save user options
 
 import {
@@ -108,7 +109,9 @@ interface Options extends VideoQualitySettings, RendererModeOptions, FooterSetti
   isLogsEnabled: boolean;
   isAutoSwitchEnabled: boolean;
   isAlbumArtEnabled: boolean;
-  isShadersPromoEnabled: boolean;
+  isAnimatedAlbumArtEnabled: boolean;
+  isGpuBackgroundEnabled: boolean;
+  isGpuBackgroundHdrEnabled: boolean;
   isFullScreenDisabled: boolean;
   fullscreenControlsPref: FullscreenControlsPref;
   isStylizedAnimationsEnabled: boolean;
@@ -196,7 +199,9 @@ const getOptionsFromForm = (): Options => {
     isLogsEnabled: (document.getElementById("logs") as HTMLInputElement).checked,
     isAutoSwitchEnabled: (document.getElementById("autoSwitch") as HTMLInputElement).checked,
     isAlbumArtEnabled: (document.getElementById("albumArt") as HTMLInputElement).checked,
-    isShadersPromoEnabled: (document.getElementById("isShadersPromoEnabled") as HTMLInputElement).checked,
+    isAnimatedAlbumArtEnabled: (document.getElementById("isAnimatedAlbumArtEnabled") as HTMLInputElement).checked,
+    isGpuBackgroundEnabled: (document.getElementById("isGpuBackgroundEnabled") as HTMLInputElement).checked,
+    isGpuBackgroundHdrEnabled: (document.getElementById("isGpuBackgroundHdrEnabled") as HTMLInputElement).checked,
     isFullScreenDisabled: (document.getElementById("isFullScreenDisabled") as HTMLInputElement).checked,
     fullscreenControlsPref: getTriSwitchState("fullscreenControlsSwitch"),
     isStylizedAnimationsEnabled: (document.getElementById("isStylizedAnimationsEnabled") as HTMLInputElement).checked,
@@ -410,7 +415,9 @@ const restoreOptions = (): void => {
     isLogsEnabled: true,
     isAutoSwitchEnabled: false,
     isAlbumArtEnabled: true,
-    isShadersPromoEnabled: true,
+    isAnimatedAlbumArtEnabled: false,
+    isGpuBackgroundEnabled: false,
+    isGpuBackgroundHdrEnabled: false,
     isCursorAutoHideEnabled: true,
     isFullScreenDisabled: false,
     fullscreenControlsPref: "off",
@@ -520,7 +527,15 @@ const setOptionsInForm = (items: Options): void => {
   syncVideoQualityControls(document);
   (document.getElementById("logs") as HTMLInputElement).checked = items.isLogsEnabled;
   (document.getElementById("albumArt") as HTMLInputElement).checked = items.isAlbumArtEnabled;
-  (document.getElementById("isShadersPromoEnabled") as HTMLInputElement).checked = items.isShadersPromoEnabled;
+  if (!__BL_GPU_BACKGROUND__ || !navigator.gpu) {
+    for (const id of ["isGpuBackgroundEnabled", "isGpuBackgroundHdrEnabled"]) {
+      const row = document.getElementById(id)?.closest<HTMLElement>(".ui-row");
+      if (row) row.style.display = "none";
+    }
+  }
+  (document.getElementById("isAnimatedAlbumArtEnabled") as HTMLInputElement).checked = items.isAnimatedAlbumArtEnabled;
+  (document.getElementById("isGpuBackgroundEnabled") as HTMLInputElement).checked = items.isGpuBackgroundEnabled;
+  (document.getElementById("isGpuBackgroundHdrEnabled") as HTMLInputElement).checked = items.isGpuBackgroundHdrEnabled;
   (document.getElementById("autoSwitch") as HTMLInputElement).checked = items.isAutoSwitchEnabled;
   (document.getElementById("cursorAutoHide") as HTMLInputElement).checked = items.isCursorAutoHideEnabled;
   (document.getElementById("isFullScreenDisabled") as HTMLInputElement).checked = items.isFullScreenDisabled;

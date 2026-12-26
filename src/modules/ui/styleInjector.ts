@@ -13,7 +13,10 @@ import {
 } from "@core/storage";
 import { applyKaraokeTheme } from "@modules/karaoke/karaokeView";
 import { refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
+import { observeRendererCompatibility } from "@modules/ui/lyricsRenderer";
 import { mainView } from "@modules/ui/mainLyricsView";
+import { configureAlbumColors, disposeAlbumColors } from "@modules/ui/mediaColors";
+import { applyBackgroundTheme } from "@modules/ui/playerBackground";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
 import { applyThemeTransitions } from "@modules/ui/themeTransitions";
 
@@ -47,7 +50,40 @@ export function setStylizedAnimations(enabled: boolean): void {
   }
 }
 
-function applyCustomStyles(theme: PlaybackTheme): void {
+function applyAlbumColors(albumColors: PlaybackTheme["albumColors"]) {
+  const theme = { ...playbackTheme, albumColors };
+  setPlaybackTheme(theme);
+  mainView.applyProgram(theme);
+  applyKaraokeTheme(theme);
+  publishSecondaryViews();
+}
+
+let hasWebGLView = false;
+
+function albumColorsFor(source: PlaybackTheme) {
+  const gpuOnly = source.usesAlbum === false && navigator.gpu && !hasWebGLView;
+  return configureAlbumColors(gpuOnly ? "" : source.css, applyAlbumColors);
+}
+
+export function watchAlbumFallback() {
+  const unsubscribe = observeRendererCompatibility(active => {
+    if (hasWebGLView === active) return;
+    hasWebGLView = active;
+    const colors = albumColorsFor(playbackTheme);
+    if (colors !== playbackTheme.albumColors) applyAlbumColors(colors);
+  });
+  return () => {
+    unsubscribe();
+    disposeAlbumColors();
+  };
+}
+
+function applyCustomStyles(source: PlaybackTheme): void {
+  applyBackgroundTheme(source);
+  const theme = {
+    ...source,
+    albumColors: albumColorsFor(source),
+  };
   const { css, rules } = theme;
   setPlaybackTheme(theme);
   applyThemeTransitions(css);

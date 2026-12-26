@@ -17,12 +17,7 @@ import { errorCore, logCore, logError } from "@core/logger";
  * Keys that should NEVER be deleted by any bulk delete operation.
  * These keys contain critical user data that must persist across cache clears.
  */
-export const PROTECTED_STORAGE_KEYS = [
-  "userIdentity",
-  "identityRegistered",
-  "userThemeRatings",
-  "keyCertificate",
-] as const;
+const PROTECTED_STORAGE_KEYS = ["userIdentity", "identityRegistered", "userThemeRatings", "keyCertificate"] as const;
 
 /**
  * Typed wrapper for chrome.storage.local.get that casts results to expected type.
@@ -75,7 +70,12 @@ export async function compileRicsToStyles(sourceCode: string): Promise<PlaybackT
       logError(`rics compilation errors: ${JSON.stringify(result.errors)}\nSource:\n${truncateSource(sourceCode)}`);
       return result.lyrics ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
     }
-    return { css: result.css, rules: result.rules ?? [] };
+    const source = sourceCode.replace(/\/\*[\s\S]*?\*\//g, "");
+    return {
+      css: result.css,
+      rules: result.rules ?? [],
+      usesAlbum: /--blyrics-album-|\balbum[.-](?:primary|secondary|dominant)\b/.test(source),
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logError(`rics compilation failed: ${message}\nSource:\n${truncateSource(sourceCode)}`);
@@ -186,7 +186,7 @@ export async function setTransientStorage(key: string, value: any, ttl: number):
       },
     });
     logCore(STORAGE_TRANSIENT_SET_LOG, key);
-    await saveCacheInfo();
+    if (isLyricCacheKey(key)) await saveCacheInfo();
   } catch (error) {
     logError(error);
   }

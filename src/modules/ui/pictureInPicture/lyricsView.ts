@@ -1,5 +1,5 @@
 import { playbackSnapshot, type PlaybackSnapshot } from "@modules/ui/playerControls/playhead";
-import { PLAYER_BAR_SELECTOR, PLAYER_TIME_EVENT, SEEK_EVENT } from "@constants";
+import { ANIMATED_ART_ID, PLAYER_BAR_SELECTOR, PLAYER_TIME_EVENT, SEEK_EVENT } from "@constants";
 import { controlIcons, parseSvgString } from "@modules/ui/lyricsDock/icons";
 import { attachTransportAnimation } from "@modules/ui/playerControls/controlAnimations";
 import { playerControlIcons } from "@modules/ui/playerControls/icons";
@@ -388,6 +388,7 @@ export class PictureInPictureLyricsView {
     this.artworkVideo = pipDocument.createElement("video");
     this.artworkVideo.className = "blyrics-pip-artwork__video";
     this.artworkVideo.muted = true;
+    this.artworkVideo.preload = "none";
     this.artworkVideo.loop = true;
     this.artworkVideo.playsInline = true;
     this.artworkVideo.addEventListener("playing", () => this.artworkContainer.setAttribute("data-animated", "true"));
@@ -518,6 +519,13 @@ export class PictureInPictureLyricsView {
     );
     pipDocument.body.replaceChildren(this.shell);
 
+    pipDocument.addEventListener(
+      "visibilitychange",
+      () => this.refreshAnimatedArtwork(this.lastPlaybackSnapshot?.isPlaying === true),
+      {
+        signal: this.lifecycleController.signal,
+      }
+    );
     sourceDocument.addEventListener(PLAYER_TIME_EVENT, this.handlePlayerTime, {
       signal: this.lifecycleController.signal,
     });
@@ -795,6 +803,7 @@ export class PictureInPictureLyricsView {
 
   private readonly destroy = (): void => {
     this.lifecycleController.abort();
+    this.clearAnimatedArtwork();
     this.modeObserver.disconnect();
     this.artworkController?.abort();
     this.activeArtworkAttempt?.abort();
@@ -1079,15 +1088,16 @@ export class PictureInPictureLyricsView {
   }
 
   private refreshAnimatedArtwork(isPlaying: boolean): void {
-    const blsVideo = this.sourceDocument.querySelector<HTMLVideoElement>("#bls-video");
-    const src = blsVideo?.currentSrc || blsVideo?.querySelector("source")?.src || "";
+    const cover = this.sourceDocument.getElementById(ANIMATED_ART_ID) as HTMLVideoElement | null;
+    const blsVideo = !cover ? this.sourceDocument.querySelector<HTMLVideoElement>("#bls-video") : null;
+    const src = cover?.dataset.lyricsWindowSrc || blsVideo?.currentSrc || blsVideo?.querySelector("source")?.src || "";
     if (!src) {
       this.clearAnimatedArtwork();
       return;
     }
     if (this.artworkVideo.src !== src) this.artworkVideo.src = src;
-    if (isPlaying) void this.artworkVideo.play().catch(() => {});
-    else this.artworkVideo.pause();
+    if (!isPlaying || this.pipWindow.document.hidden || this.isStageActive) this.artworkVideo.pause();
+    else if (this.artworkVideo.paused) void this.artworkVideo.play().catch(() => {});
   }
 
   // The player bar can be showing the next song before the player reports it, and

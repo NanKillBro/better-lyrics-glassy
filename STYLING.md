@@ -72,7 +72,7 @@ Write `@lyrics` at the top level. Inside it, put declarations such as `font-weig
 | Musical breaks and songwriter names | `instrumental`, `credits` |
 | State-dependent overrides and reusable animation | `when`, `@keyframes` |
 
-Use top-level RICS variables such as `$accent` for reusable colors and CSS values. The compiler also checks single numeric values and times declared before a block, such as `$gap: 4;` with `instrumental { ring { gap: $gap; } }`. Keep font declarations outside `@lyrics`. Use literal values for settings, numeric lists, keyframe stops and formulas. Times such as `180ms` and `0.18s` are equivalent. Some settings take a bare number of seconds, milliseconds or a ratio, as marked below.
+Use top-level RICS variables such as `$accent` for reusable colors and CSS values. The compiler also checks single numeric values and times declared before a block, such as `$gap: 4;` with `instrumental { ring { gap: $gap; } }`. Keep font declarations outside `@lyrics`. Use literal values for settings, numeric lists, keyframe stops and formulas. Times such as `180ms` and `0.18s` are equivalent. Bare times use milliseconds. Ratios are unitless.
 
 ### How the renderer uses a theme
 
@@ -94,6 +94,7 @@ Write `when` inside `@lyrics`. A block can contain any theme section, including 
 | `richsync`, `synced`, `none` | Source has timed words or parts, line timings only, or plain text |
 | `playing`, `paused` | Current playback state |
 | `fullscreen`, `windowed` | YouTube Music or browser fullscreen, or the regular view |
+| `hdr`, `sdr` | Display and browser support extended WebGPU output, or fall back to SDR |
 | `min-width(900px)`, `max-width(899px)` | Inclusive viewport width in CSS pixels |
 | `min-height(540px)`, `max-height(539px)` | Inclusive viewport height in CSS pixels |
 
@@ -174,7 +175,7 @@ Sync conditions follow the **source timing**. A `when richsync` rule that sets `
 | `expression-strength` | Strength of built-in responses to lyric cues, from `0` to `2`. Default `1`. Zero disables cue input. |
 | `disable-richsync` | `true` uses the line-timed presentation for word-timed lyrics. |
 | `line-synced-animation-delay` | Stagger between word fades on a line-timed song, in milliseconds. Default `50`. |
-| `lyric-ending-threshold-s` | Seconds before a secondary line ends when it drops out of the group used to position the scroll. Default `0.5`. |
+| `lyric-ending-threshold` | Time before a secondary line ends when it drops out of the group used to position the scroll. Default `500ms`. |
 | `hide-credits` | `true` omits the songwriter line. |
 | `hide-instrumental-only` | `true` skips provider results consisting solely of an instrumental-only marker. The extension checks each candidate’s timing and respects manual picks. Instrumental breaks within a song are separate. |
 
@@ -219,22 +220,36 @@ In scrolling layouts, `line { margin-block: 4px; margin-inline: -8px; }` adds sp
 
 ### HDR highlights
 
-Use `hdr-gain` to brighten sung text and glow independently on HDR displays. This example keeps the regular panel unchanged and adds brighter highlights in fullscreen.
+Use `color(srgb-linear …)` for linear-light RGB. Reference white is `1 1 1`. In Default, the sung text reaches 1.2× reference white and the moving edge reaches 1.5×. The instrumental note fills with the sung text color. Backing vocals and timed transliterations follow their own word timings. Untimed transliterations use the active word color while the line is sung. Explicit backing and romanization colors take precedence. Translations keep their own colors.
 
-```rics
+```css
 @lyrics {
-  when fullscreen {
-    line:active { color: #fff4dd; hdr-gain: 1.5; }
+  when hdr and richsync {
     word {
-      glow { enabled: true; color: #ffe5bd; opacity: 0.5; hdr-gain: 2; }
+      active-color: color(srgb-linear 1.2 1.2 1.2);
+      highlight { edge-color: color(srgb-linear 1.5 1.5 1.5); }
     }
   }
 }
 ```
 
-Both gains take numbers from `1` (the default) to `4`. A gain of `2` doubles the color's linear light before opacity and blending. The display determines how much extra brightness you see. The active gain also applies to instrumental fills. Unsung text, backgrounds and image colors keep their original brightness. Use the same colors you want on SDR screens, where both gains are ignored.
+`edge-color` tints the sweep. Its alpha controls tint strength. The text keeps its opacity and the glow keeps its own color. Try `#ffe3ab` for a warm edge on SDR.
 
-The renderer uses a higher-bandwidth 16-bit canvas only when a gain exceeds `1`, the display reports high dynamic range, and the browser accepts extended WebGPU output. Set both gains to `1` in any scope to opt out.
+The tint fades into the sung color as the sweep passes each point. Set `edge-trail-half-life: 200ms;` inside `word { highlight { … } }` to adjust the fade. At the default 200 ms, half the tint remains after 200 ms and a quarter after 400 ms. Increasing the half-life leaves a longer trail without changing word timing or the softness of the front. A line without word timings has no moving edge.
+
+To brighten an album color, multiply its linear channels. Relative colors accept `srgb` or `srgb-linear` with `r`, `g`, `b` and `alpha`. Omitting `/ alpha` preserves the source opacity.
+
+```css
+@lyrics {
+  when hdr {
+    word {
+      active-color: color(from album.primary srgb-linear calc(r * 1.2) calc(g * 1.2) calc(b * 1.2));
+    }
+  }
+}
+```
+
+The renderer requests extended WebGPU output for colors above reference white, including animation stops. Each channel tops out at 4× in linear light. SDR clips channels to reference white. Use `when hdr` and `when sdr` for different palettes. The renderer follows display changes and uses SDR on WebGL2 or when the browser declines extended output.
 
 ## Fonts and bidirectional text
 
@@ -326,7 +341,7 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
     enabled: true;
     target: 0.4;
     offset: 450ms;
-    early-seconds: 0.5;
+    early: 500ms;
 
     active {
       duration: 760ms;
@@ -342,7 +357,7 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
 ```
 
 - `target` is a fraction of viewport height measured from the top, from `0` to `1`. Here `0.4` places the focus 40% down the panel, subject to the ends of the song.
-- `offset` shifts the scroll clock. A positive value moves the lyrics earlier. `early-seconds` is a bare number of seconds to look ahead when grouping nearby lines.
+- `offset` shifts the scroll clock. A positive value moves the lyrics earlier. `early` sets how far to look ahead when grouping nearby lines.
 - `enabled` controls animated scrolling. Set `duration` and `easing` on `scroll` for shared timing or inside `active`, `above` and `below` for individual timings. `active` is the lead line. `above` refers to lines ahead in the direction of travel, `below` to those trailing. The sides swap when movement reverses.
 - A duration can use CSS `calc(…)` with `line.distance`. For scrolling, this is the signed line index relative to the lead, negative on the `above` side. Timings are computed through distance 32. The example gives the first trailing line 855ms, the second 910ms and the fourth and farther lines 1020ms.
 
@@ -350,23 +365,27 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
 
 ### Passive scrolling
 
-With `none` timing, the panel can advance at a reading pace. Each time below is a bare number of seconds.
+With `none` timing, the panel can advance at a reading pace. Use `s` for seconds or `ms` for milliseconds. A bare `800` means `800ms`.
 
 ```css
 @lyrics {
   when none {
     panel {
       passive-scroll-enabled: true;
-      passive-scroll-seconds-per-line: 4;
-      passive-scroll-bottom-pause-s: 2;
-      passive-scroll-reset-duration-s: 0.8;
-      passive-scroll-top-pause-s: 1;
+      passive-scroll-line-duration: 4s;
+      passive-scroll-bottom-pause: 2s;
+      passive-scroll-reset-duration: 800ms;
+      passive-scroll-top-pause: 1s;
     }
   }
 }
 ```
 
 This gives the reader four seconds per line, pauses for two seconds at the bottom, returns to the top over 800ms and waits one second before continuing.
+
+### Migrating seconds settings
+
+Bare times use milliseconds. Use the editor quick fix or `create-bl-theme migrate` to convert old declarations. For example, `early-seconds: 0.67` becomes `early: 670ms`. Rename `passive-scroll-seconds-per-line` to `passive-scroll-line-duration` and drop the final `-s` from both passive pauses, the reset duration and the lyric ending threshold. Multiply bare seconds by 1,000 or add an explicit `s`.
 
 ## Word highlighting and motion
 
@@ -593,9 +612,67 @@ If “ver” lasts 600 ms, each letter gets 200 ms of `letter.duration`. Use thi
 | `expression.emphasis` | All targets and focus | Stress placed on the current lyric, from 0 to 1. |
 | `expression.stretch` | All targets and focus | Amount of vocal elongation, from 0 to 1. |
 
-Use `album.primary` as a color value, for example `word { fill: album.primary; }`. It resolves the host’s `--blyrics-album-primary` or Material palette’s `--m3c-primary`, then ThemeSong’s primary text color or white. It does not sample the artwork or participate in numeric formulas.
-
 `word:active` is another name for `word`. Pick a single spelling for each target in a scope.
+
+### Album and video colors
+
+Better Lyrics samples a small copy of the current cover when your theme uses an album color. This works even with the album background turned off. Use all three colors in `@lyrics` or read their custom properties in page CSS.
+
+| Color in `@lyrics` | Page CSS property | How it’s chosen |
+| --- | --- | --- |
+| `album.primary` | `--blyrics-album-primary` | An accent weighted by chroma, lightness, coverage and contrast. |
+| `album.secondary` | `--blyrics-album-secondary` | A second accent that favors shades far from the primary. A solid cover yields the same color for both. |
+| `album.dominant` | `--blyrics-album-dominant` | The most common shade, including grays, black and white. |
+
+Better Lyrics scores album and video accents in OKLab. It favors colorful, well-lit swatches that stand out from the image average. Related hues count toward coverage so gradients can compete with large flat areas. Very small highlights get less weight. Use `dominant` when you want the most common shade, even on a dark cover.
+
+These are color values. For readable text over a dark panel, set the lightness yourself. The example gives the accent a fallback while the cover loads or if the browser can’t read it.
+
+```css
+@lyrics {
+  line:active { color: oklch(from album-primary(#b69df8) .85 .12 h); }
+}
+```
+
+Without an explicit fallback, `album.primary` uses the existing Material and ThemeSong fallback chain where available, then white. The other two default to white.
+
+Use `video.primary`, `video.secondary` or `video.dominant` for `line` and `line:active` color, `word` fill and active-color, `word highlight` edge-color, and `word glow` color or long-color. Each falls back to the matching album color, then white. Glow opacity accepts `video.brightness` and falls back to 1. These inputs change paint without reflowing the lyrics. Live video colors require WebGPU.
+
+Use a swatch directly or as the base of a relative color. The GPU evaluates `color(from … srgb …)`, `color(from … srgb-linear …)`, `oklab(from …)` and `oklch(from …)`. The same transform applies to the album fallback. Try `word { active-color: color(from video.primary srgb-linear calc(r * 2) calc(g * 2) calc(b * 2)); }` to double light output for sung words or `oklch(from video.secondary max(l, .8) c h)` to raise lightness while preserving hue. HDR can show values above reference white up to 4× linear light. SDR clips each channel at white before applying opacity.
+
+For **page CSS outside `@lyrics`**, use the album properties the same way in Song and Video modes. Better Lyrics never publishes live video colors or brightness to the page. If your theme uses `--blyrics-video-*` in page CSS, replace those references with `--blyrics-album-*`.
+
+```css
+#player-page {
+  background-color: var(--blyrics-album-dominant, #181622);
+  transition: background-color 600ms ease;
+}
+```
+
+Page CSS can also read `--blyrics-album-brightness` from 0 to 1. It measures the 90th percentile of cover brightness, so a few bright specks have little effect. Better Lyrics samples the cover locally when your theme needs it.
+
+### GPU background and lyric color settings
+
+Put these blocks directly inside `@lyrics`, outside `when`. The animated background is on by default when WebGPU is available. Turn it off under **Display → Background → Animated player background**. HDR highlights are a separate option and default to off. A theme can follow video colors with the background off.
+
+In the [test theme](benchmarks/media/video-palette.rics), the background responds immediately while lyric colors blend over time. The lyric defaults inside `@lyrics` are `media { video { framerate: native; color-smoothing: 100ms; color-stability: 15%; scene-cut: true; } }`.
+
+- Artwork and video default to `opacity: 1` and `brightness: 50%`. The renderer halves linear light output and keeps the background opaque. Use `background { brightness: 100%; }` for full brightness or `0` for black. Override brightness or opacity in `video` or `artwork`. Automatic dimming still applies unless you set `auto-dim: false`. Background motion pauses with playback in both modes.
+- `framerate: native` (also `0`) follows new frames, subject to display refresh and GPU load. Use a positive number such as `10` to limit updates per second. The independent `background video` rate also defaults to native. Animation can continue between captures. To limit both background animation and captures on high-refresh displays, set `background { framerate: 60; }` inside `@lyrics`. This applies to artwork and video. It defaults to `native` and leaves lyric animation and `media video` updates independent.
+- `color-smoothing` accepts 0–2000 ms. It sets the time to move about 63% toward a new color. Lyrics blend in OKLab. The background has its own blend, defaulting to 250 ms. Set `background { video { color-smoothing: 0ms; brightness-transition: 0ms; } }` for immediate background colors and dimming.
+- `color-stability` (0–100%) gives colors near the last selected primary and secondary a score bonus. Increase it if similarly strong colors trade places too often. For immediate lyric selection set both `color-smoothing: 0ms` and `color-stability: 0%`.
+- `scene-cut: true` skips the lyric blend and stability bonus when the image changes sharply. Set it to `false` to keep blending through cuts.
+
+| Block | Other controls |
+| --- | --- |
+| `background` | `brightness` (0–1 or 0–100%), `highlight-gain` (1–2, HDR only), `auto-dim` (true or false) |
+| `background video` and `background artwork` | `brightness` (0–1 or 0–100%), `blur-passes` (integer 0–40), `saturation` (0–3), `animation-speed` (0–4), `dithering` (0–0.1), `opacity`, `warp-intensity` and `dim-strength` (0–1) |
+| `background video` | `enabled` (true or false), `brightness-sample-size` (integer 8–64), `brightness-interval` (0–1000 ms), `brightness-transition` (0–2000 ms), `sample-width` and `sample-height` (integer 32–512), `hdr-dithering` (0–2) |
+| `background artwork` | `transition` (0–5000 ms between covers) |
+
+Set `brightness-interval: 0ms` to update auto-dimming on every background capture. Its default is 100 ms. The default grid is 32×32 for dimming alone and 64×36 when using video colors. An explicit `brightness-sample-size` sets a square grid for both. On matching frames the palette uses the downsampled video before the background blend, tint and blur. With the background off or between captures it samples the current video directly.
+
+The built-in WebGPU renderer computes the three colors, brightness and automatic dimming on the GPU. It also handles the cover fallback for `video.*`. Views without a shared WebGPU device use the available album colors or the default fallback. Only album art supplies colors to page CSS and CPU features.
 
 ### Renaming structure inputs
 
@@ -618,9 +695,28 @@ Compare matching units with `<`, `<=`, `>`, `>=`, `==` or `!=`. A true compariso
 
 Add or subtract matching units. Multiply a length by a unitless factor and use unitless divisors. Avoid divisors that can reach zero. Each formula can use up to 64 terms and 1024 bytes.
 
+### When animations overlap
+
+Start with the line, active and focus values. Apply pulse, wobble and the glow envelope next. Then read motion formulas and clips on the same target in declaration order, left to right within an animation list. A plain value replaces the earlier value for that property. `combine(…)` adds or multiplies using the table below. A later plain value can replace that contribution too.
+
+```css
+@lyrics {
+  @keyframes lift { 50% { translate-y: -0.04em; } }
+  @keyframes accent { 50% { translate-y: combine(-0.02em); } }
+  letter {
+    animation: lift, accent when(playback.rate > 1);
+    handoff: 120ms;
+  }
+}
+```
+
+When a guard changes or a competing clip starts or ends, the renderer blends from the last visible pose for 100ms by default. Set `handoff` on the target from `0ms` (instant) to `5s`. The first sample starts at the current pose.
+
+The editor warns about overlapping plain values and offers a `combine()` fix. Apply it at each stop that should stack. Compound transforms and easing names cannot combine. Use separate time windows or complementary guards. A definite collision is an error, and uncertain overlap gets a warning and a handoff. Easing curves on independent properties can differ.
+
 ### Combining effects
 
-Use `combine(…)` in a keyframe, motion formula or focus block to keep the contribution underneath. A leading plus is shorthand, so `font-weight: +400` and `font-weight: combine(400)` do the same thing. Use `combine(-50)` to subtract. An ordinary weight or glow radius sets a base value. When several clips set that base, the last one wins. Combined contributions stack on top of it. Colors, easing names and compound transforms cannot use `combine()`.
+Use `combine(…)` in a keyframe, motion formula or focus block to keep the contribution underneath. A leading plus is shorthand, so `font-weight: +400` and `font-weight: combine(400)` do the same thing. Use `combine(-50)` to subtract. Colors, easing names and compound transforms cannot use `combine()`.
 
 | Property | How it combines | Example |
 | --- | --- | --- |
@@ -634,8 +730,37 @@ Use `combine(…)` in a keyframe, motion formula or focus block to keep the cont
 | `glow` | Multiply the glow factor. Use a clip on words where the glow block configures the light. | `combine(1.3)` |
 | `brightness`, `saturate` | Multiply the existing filter factor. | `combine(1.2)` |
 | `hue-rotate` | Add degrees. | `combine(30deg)` |
+| `rotate`, `skew-x`, `skew-y`, highlight `direction` | Add degrees. Skew stops at ±80°. | `combine(-10deg)` |
+| `sepia` | Add filter strength, clamped to 0–1. | `combine(0.25)` |
+| `glow-opacity`, `plate-scale`, `plate-scale-y` | Multiply. | `combine(0.75)` |
+| `radius-to`, `feather`, `shadow-x`, `shadow-y`, `shadow-blur`, `border-radius`, `border-width` | Add pixels. | `combine(2px)` |
+| Colors, `backdrop`, `background`, origins, font axes, `text-shadow`, plate clip, bands and keyframe | Replace. Use separate time windows for competing clips. | `axis-wdth: 90` |
 
 Width and spacing move neighbors in visual order, keep the alignment edge anchored and compress a full row without changing line breaks. Use scale for a stretch that leaves neighboring positions alone. The original [focus lists](#line-focus) still interpolate between adjacent stops. A combined focus formula can read signed `line.distance` directly.
+
+### Animating ink and secondary rows
+
+```css
+@lyrics {
+  @keyframes tilt {
+    from, to { rotate: 0deg; active-color: #ffc444; }
+    50% { rotate: -8deg; active-color: #ff458c; }
+  }
+  letter {
+    transform-origin: 50% 85%;
+    animation: tilt;
+    text-shadow: 1px 3px 6px #31184c99;
+  }
+  word { glow-color: mix-color(#ff8040, #80c0ff, word.progress); }
+  translation { opacity: 0.5 + 0.5 * line.progress; }
+}
+```
+
+Use `color` for both sides of the sweep or select `unsung-color`, `active-color`, `past-color`, `upcoming-color` or `backing-color`. Keyframes and `mix-color(a, b, fraction)` interpolate in OKLab. Use the latter in motion and focus formulas too. Animate glow with `glow-color`, `long-color`, `glow-opacity` and `radius-to`. Shadow order is X, Y, blur and color. Animate individual channels with `shadow-x`, `shadow-y`, `shadow-blur` and `shadow-color`.
+
+Use `axis-wdth`, `axis-opsz`, `axis-ROND`, `axis-slnt` or `axis-TAG` with the font’s exact four-character tag and design units. Use `font-weight` for wght. Each glyph samples up to four axes, quantized to 17 positions across each supported range. Missing axes leave the glyph unchanged and produce a console warning. Keep `font-size` and `line-height` static and animate `scale` instead.
+
+Bind clips and formulas to `backing`, `translation`, `romanization`, `credits` and `instrumental` with the line clock. On `line`, animate the box with `background`, `border-color`, `border-width`, `border-radius` or a solid `backdrop`. In `line:hover`, `line.progress` follows the plate transition. Clip coordinates, bands, origin, scales, accent and tail colors can change at each stop.
 
 A direct `line` formula containing `line.distance` also defines a focus effect for that property. Give that property one source in the scope. For example, put a weight formula inside `focus` with a base `line` weight, and omit a separate `line:active` weight. A motion formula such as `line { translate-y: -4px * sin(line.progress * pi); }` runs on the live line.
 
@@ -776,19 +901,31 @@ For secondary rows that arrive during playback, set `panel { decoration-duration
 
 For an alpha mask that scrolls with the lyrics, use `panel { mask: linear-gradient(to bottom, transparent 0%, #000 15%, #000 85%, transparent 100%); }`. This replaces the edge fades in scrolling modes. The renderer interpolates the alpha of two to eight stops in increasing percentage order. The color itself has no effect.
 
-Use `line { browsing-opacity: 0.6; browsing-duration: 300ms; browsing-easing: ease; }` to time surrounding rows independently of `line:hover`. Without these timings they follow the hover transition. Override blur separately with `browsing-blur-duration` and `browsing-blur-easing`. Set `lead-opacity` and `lead-blur` for the two seconds before a synced line starts during scrolling playback. Set `browsing-scale` to reset line scale during browsing. Set `browsing-active-border-color` and `border-width` to mark the sung row while browsing. The hovered row uses its own border color. Use `margin-top` to override the upper half of `margin-block` in scrolling layouts.
+Use `line { browsing-opacity: 0.6; browsing-duration: 300ms; browsing-easing: ease; }` to time surrounding rows independently of `line:hover`. Without these timings they follow the hover transition. Override blur separately with `browsing-blur-duration` and `browsing-blur-easing`. Set `browsing-scale` to reset line scale during browsing. Set `browsing-active-border-color` and `border-width` to mark the sung row while browsing. The hovered row uses its own border color. Use `margin-top` to override the upper half of `margin-block` in scrolling layouts.
 
 In `line`, use `stage-background`, `stage-border-color`, `stage-border-width` and `stage-radius` to draw a plate behind lyrics and credits in stage and PiP stage. The plate skips blank and instrumental rows. For fourth-power corners set `stage-corners: squircle`. Use `stage-hide-portrait: true` to hide plates in PiP stage when the width is at most 80% of the height.
 
 For `instrumental`, choose `icon: note;`, `dots`, `ring` or a quoted string such as `"♫"`. Set `font-size`, `line-height`, `gap`, `color` and `idle-opacity` for its resting appearance. Use `pulse-scale`, `pulse-opacity` and `pulse-duration` for the beat. The `ring` block sets `wave-duration`, `lobes` (1–12) and `amplitude` (0–1.1).
 
-Use `credits` to set the quoted `label`, `color` and `font-size`. The text fades from `opacity` to `focused-opacity` over `fade-duration` when the credits take focus.
+During scrolling playback, `lead-opacity` and `lead-blur` normally switch on two seconds before a synced line starts. Give `lead-blur` a duration to ease from the current blur instead. The transition finishes at focus activation (normally 500ms before singing) and holds its target until the line starts. Upcoming `filter-step: lines 600ms` ramps also finish at activation.
+
+```rics
+line {
+  lead-blur: 0px;
+  lead-blur-duration: line.duration / 4;
+  lead-blur-easing: ease-out;
+}
+credits { margin-top: 24px; }
+credits:hover { color: #fff; opacity: 1; }
+```
+
+Use `credits` to set the quoted `label`, `color` and `font-size`. The text fades from `opacity` to `focused-opacity` over `fade-duration` when the credits take focus. In scrolling layouts, `margin-top` adds space below the last lyric. Use `credits:hover` to override `color` or `opacity` while the pointer is over the row.
 
 ### Adapt typography to the view
 
 ```rics
 @lyrics {
-  line { font-size: 3rem; text-wrap: balance; optical-sizing: auto; word-spacing: 0.06em; }
+  line { font-size: 3rem; text-wrap: balance; word-spacing: 0.06em; }
   stage { font-size: 4rem; translation-size: 2rem; gap: 0.4em; decoration-entry: false; }
   pip { font-size: 5cqw; inset: 0.55em; credits-inset: 0.55em; blur: 0 1px 2px; }
   backing { active-color: white; inactive-color: #999; opacity: 0.8; }
@@ -796,7 +933,7 @@ Use `credits` to set the quoted `label`, `color` and `font-size`. The text fades
 }
 ```
 
-PiP stage checks `pip` first, then `stage`, then the ordinary settings. Both sections accept `font-weight`, `letter-spacing`, `offset`, `credits-color`, `credits-size` and `credits-opacity`. The `pip` section also accepts `border-radius`. Balancing searches for a narrower wrap width on main rows of two to six lines while preserving their line count. Word spacing affects existing spaces. An explicit `opsz` axis takes precedence over automatic optical sizing.
+PiP stage checks `pip` first, then `stage`, then the ordinary settings. Both sections accept `font-weight`, `letter-spacing`, `offset`, `credits-color`, `credits-size` and `credits-opacity`. The `pip` section also accepts `border-radius`. Balancing searches for a narrower wrap width on main rows of two to six lines while preserving their line count. Word spacing affects existing spaces. Fonts with an `opsz` axis adapt to each row’s font size by default, as they do in browsers. Set `optical-sizing: none` to turn that off, or set `"opsz"` in `font-variation-settings` to choose a fixed value.
 
 Use `line:active { color: oklch(from album-primary(#b69df8) .8 clamp(.07, c, .16) h); }` to derive a color from the album. The host passes the seed with the renderer values. Without a seed the same expression uses the hex fallback. Relative `oklab` colors can use the source channels `l`, `a` and `b`.
 
@@ -967,36 +1104,43 @@ Hover a name or select a completion for its type, range and example. Hover an an
 | --- | --- |
 | `stage` | `font-size`, `translation-size`, `font-weight`, `letter-spacing`, `gap`, `offset`, `credits-color`, `credits-size`, `credits-opacity`, `decoration-entry` |
 | `pip` | `font-size`, `translation-size`, `font-weight`, `letter-spacing`, `gap`, `offset`, `credits-color`, `credits-size`, `credits-opacity`, `credits-inset`, `inset`, `border-radius`, `blur`, `decoration-entry` |
-| `panel` | `background`, `border`, `border-radius`, `box-sizing`, `padding`, `mask`, `backdrop`, `content-top`, `content-bottom`, `content-left`, `content-right`, `padding-inline`, `padding-block`, `padding-top`, `padding-bottom`, `margin`, `box-shadow`, `animate-decoration-entry`, `decoration-duration`, `decoration-easing`, `decoration-origin`, `decoration-flow`, `decoration-reveal`, `decoration-from`, `translation-delay`, `no-lyrics-text`, `no-lyrics-icon`, `message-size`, `message-weight`, `message-spacing`, `message-color`, `message-align`, `icon-size`, `icon-weight`, `icon-color`, `icon-line-height`, `icon-gap`, `fade`, `fade-top`, `fade-bottom`, `expression-strength`, `disable-richsync`, `hide-credits`, `hide-instrumental-only`, `passive-scroll-enabled`, `passive-scroll-seconds-per-line`, `passive-scroll-bottom-pause-s`, `passive-scroll-top-pause-s`, `passive-scroll-reset-duration-s`, `line-synced-animation-delay`, `lyric-ending-threshold-s` |
+| `panel` | `background`, `border`, `border-radius`, `box-sizing`, `padding`, `mask`, `backdrop`, `content-top`, `content-bottom`, `content-left`, `content-right`, `padding-inline`, `padding-block`, `padding-top`, `padding-bottom`, `margin`, `box-shadow`, `animate-decoration-entry`, `decoration-duration`, `decoration-easing`, `decoration-origin`, `decoration-flow`, `decoration-reveal`, `decoration-from`, `translation-delay`, `no-lyrics-text`, `no-lyrics-icon`, `message-size`, `message-weight`, `message-spacing`, `message-color`, `message-align`, `icon-size`, `icon-weight`, `icon-color`, `icon-line-height`, `icon-gap`, `fade`, `fade-top`, `fade-bottom`, `expression-strength`, `disable-richsync`, `hide-credits`, `hide-instrumental-only`, `passive-scroll-enabled`, `passive-scroll-line-duration`, `passive-scroll-bottom-pause`, `passive-scroll-top-pause`, `passive-scroll-reset-duration`, `line-synced-animation-delay`, `lyric-ending-threshold` |
 | `empty` | `animation` |
-| `scroll` | `offset`, `enabled`, `duration`, `easing`, `target`, `pip-target`, `early-seconds`, `active`, `above`, `below` |
+| `scroll` | `offset`, `enabled`, `duration`, `easing`, `target`, `pip-target`, `early`, `active`, `above`, `below` |
 | `scroll active` | `duration`, `easing` |
 | `scroll above` | `duration`, `easing` |
 | `scroll below` | `duration`, `easing` |
-| `line` | `word-spacing`, `text-wrap`, `optical-sizing`, `animate-scale`, `enter-easing`, `exit-easing`, `timing-offset`, `animate-fade`, `fade-in-easing`, `fade-out-easing`, `background`, `border-color`, `border-width`, `border-radius`, `align`, `width`, `glow-radius`, `letter-spacing`, `font-family`, `font-variation-settings`, `font-size`, `line-height`, `font-weight-stages`, `scale`, `gap`, `stage-background`, `stage-border-width`, `stage-border-color`, `stage-radius`, `stage-corners`, `stage-hide-portrait`, `margin-inline`, `margin-block`, `inset`, `color`, `lead-opacity`, `shadow-duration`, `shadow-easing`, `hide-shadow-browsing`, `lead-blur`, `browsing-blur-duration`, `browsing-blur-easing`, `browsing-duration`, `browsing-easing`, `browsing-scale-duration`, `browsing-scale-easing`, `browsing-scale`, `browsing-active-border-color`, `margin-top`, `preplay`, `browsing-opacity`, `browsing-blur`, `fade-out`, `fade-in`, `animation`, `animation-timeline`, `translate-x`, `translate-y`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `transition`, `focus` |
-| `line focus` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing`, `before`, `after` |
-| `line focus before` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing` |
-| `line focus after` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing` |
-| `line:active` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `text-shadow`, `backdrop`, `backdrop-opacity`, `background`, `border-color`, `hdr-gain`, `color`, `scale`, `opacity`, `blur`, `font-weight`, `scale-x`, `brightness`, `saturate`, `sepia`, `hue-rotate` |
+| `line` | `word-spacing`, `text-wrap`, `optical-sizing`, `animate-scale`, `enter-easing`, `exit-easing`, `timing-offset`, `animate-fade`, `fade-in-easing`, `fade-out-easing`, `background`, `border-color`, `border-width`, `border-radius`, `align`, `width`, `glow-radius`, `letter-spacing`, `font-family`, `font-variation-settings`, `font-size`, `line-height`, `font-weight-stages`, `scale`, `gap`, `stage-background`, `stage-border-width`, `stage-border-color`, `stage-radius`, `stage-corners`, `stage-hide-portrait`, `margin-inline`, `margin-block`, `inset`, `color`, `lead-opacity`, `shadow-duration`, `shadow-easing`, `hide-shadow-browsing`, `lead-blur`, `lead-blur-duration`, `lead-blur-easing`, `browsing-blur-duration`, `browsing-blur-easing`, `browsing-duration`, `browsing-easing`, `browsing-scale-duration`, `browsing-scale-easing`, `browsing-scale`, `browsing-active-border-color`, `margin-top`, `preplay`, `browsing-opacity`, `browsing-blur`, `fade-out`, `fade-in`, `animation`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `transition`, `focus`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `plate-scale`, `plate-scale-y`, `plate-origin`, `plate-clip`, `plate-bands`, `plate-keyframe`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `backdrop`, `plate-accent-color`, `plate-tail-color`, `shadow-color` |
+| `line focus` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing`, `before`, `after`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color` |
+| `line focus before` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color` |
+| `line focus after` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color` |
+| `line:active` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `text-shadow`, `backdrop`, `backdrop-opacity`, `background`, `border-color`, `color`, `scale`, `opacity`, `blur`, `font-weight`, `scale-x`, `brightness`, `saturate`, `sepia`, `hue-rotate` |
 | `line:rtl` | `align`, `letter-spacing` |
-| `line:hover` | `color`, `border-color`, `opacity`, `blur`, `scale`, `duration`, `easing`, `active-text-shadow`, `plate-clip`, `plate-tail-color`, `plate-accent-color`, `plate-bands`, `plate-keyframe`, `plate-origin`, `plate-scale-y`, `plate-scale`, `plate-duration`, `plate-easing`, `plate-lyrics-only`, `background` |
-| `backing` | `opacity`, `line-height`, `letter-spacing`, `active-color`, `inactive-color`, `color`, `margin-top`, `font-weight`, `font-size` |
-| `word` | `timing-offset`, `upcoming-color`, `unsung-color`, `past-color`, `past-opacity`, `upcoming-opacity`, `active-opacity`, `text-shadow`, `rest-transform`, `rise-easing`, `rise-extra-duration`, `wobble-timeline`, `wobble-scope`, `wobble-duration-ratio`, `wobble-duration`, `wobble-easing`, `wobble-peak-easing`, `wobble-peak-offset`, `wobble-settle-offset`, `wobble-transform-from`, `wobble-transform-to`, `wobble-transform-peak`, `wobble-transform-settle`, `fill`, `wobble`, `long-wrap-threshold`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `glow-radius`, `animation`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `highlight`, `pulse` |
-| `word glow` | `timeline`, `hdr-gain`, `enabled`, `color`, `long-color`, `long-threshold`, `radius`, `radius-to`, `duration-ratio`, `min-duration`, `easing`, `opacity` |
-| `word highlight` | `timeline`, `enabled`, `easing`, `start-from`, `start-to`, `end-from`, `end-to`, `lead`, `duration`, `direction`, `progress`, `feather` |
+| `line:hover` | `color`, `border-color`, `opacity`, `blur`, `scale`, `duration`, `easing`, `active-text-shadow`, `plate-clip`, `plate-tail-color`, `plate-accent-color`, `plate-bands`, `plate-keyframe`, `plate-origin`, `plate-scale-y`, `plate-scale`, `plate-duration`, `plate-easing`, `plate-lyrics-only`, `background`, `translate-x`, `translate-y`, `scale-x`, `scale-y`, `width`, `letter-spacing`, `glow-radius`, `saturate`, `brightness`, `hue-rotate`, `font-weight`, `glow`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `border-radius`, `border-width`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `backdrop`, `shadow-color`, `animation`, `animation-timeline`, `handoff` |
+| `backing` | `opacity`, `line-height`, `letter-spacing`, `active-color`, `inactive-color`, `color`, `margin-top`, `font-weight`, `font-size`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `glow`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `unsung-color`, `past-color`, `upcoming-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color`, `animation`, `animation-timeline`, `handoff` |
+| `word` | `timing-offset`, `upcoming-color`, `unsung-color`, `past-color`, `past-opacity`, `upcoming-opacity`, `active-opacity`, `text-shadow`, `rest-transform`, `rise-easing`, `rise-extra-duration`, `wobble-timeline`, `wobble-scope`, `wobble-duration-ratio`, `wobble-duration`, `wobble-easing`, `wobble-peak-easing`, `wobble-peak-offset`, `wobble-settle-offset`, `wobble-transform-from`, `wobble-transform-to`, `wobble-transform-peak`, `wobble-transform-settle`, `active-color`, `fill`, `wobble`, `long-wrap-threshold`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `glow-radius`, `animation`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `highlight`, `pulse`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `backing-color`, `glow-color`, `long-color`, `shadow-color` |
+| `word glow` | `timeline`, `enabled`, `color`, `long-color`, `long-threshold`, `radius`, `radius-to`, `duration-ratio`, `min-duration`, `easing`, `opacity` |
+| `word highlight` | `timeline`, `edge-color`, `edge-trail-half-life`, `enabled`, `easing`, `start-from`, `start-to`, `end-from`, `end-to`, `lead`, `duration`, `direction`, `progress`, `feather` |
 | `word pulse` | `timeline`, `scope`, `start`, `weight`, `width`, `attack`, `attack-easing`, `hold`, `settle`, `settle-easing` |
-| `syllable` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow` |
-| `letter` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow` |
-| `translation` | `paired-color`, `line-height`, `font-family`, `opacity`, `display`, `font-size`, `paired-font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color` |
-| `romanization` | `line-height`, `font-family`, `opacity`, `display`, `font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color`, `background`, `border-radius` |
-| `instrumental` | `background`, `border-width`, `border-color`, `border-radius`, `icon-padding`, `enabled`, `fade-duration`, `fade-easing`, `oscillation-duration`, `line-height`, `icon`, `align`, `enter-delay`, `exit-delay`, `opacity-duration`, `opacity-easing`, `pulse-delay`, `pulse-from-scale`, `browsing-opacity`, `dot-wave`, `dot-timeline`, `dot-wavelength`, `dot-start`, `dot-end`, `dot-direction`, `icon-origin`, `dot-radius`, `dot-spacing`, `dot-feather`, `idle-opacity`, `pulse-scale`, `pulse-opacity`, `pulse-duration`, `pause-pulse-browsing`, `font-size`, `gap`, `color`, `pulse-from-opacity`, `pulse-origin`, `pulse-glow-color`, `pulse-glow-radius`, `blank-icon`, `blank-line-height`, `ring` |
+| `syllable` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color` |
+| `letter` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color` |
+| `translation` | `paired-color`, `line-height`, `font-family`, `opacity`, `display`, `font-size`, `paired-font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `glow`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `unsung-color`, `past-color`, `upcoming-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color`, `animation`, `animation-timeline`, `handoff` |
+| `romanization` | `line-height`, `font-family`, `opacity`, `display`, `font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color`, `background`, `border-radius`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `glow`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `unsung-color`, `past-color`, `upcoming-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color`, `animation`, `animation-timeline`, `handoff` |
+| `instrumental` | `background`, `border-width`, `border-color`, `border-radius`, `icon-padding`, `enabled`, `fade-duration`, `fade-easing`, `oscillation-duration`, `line-height`, `icon`, `align`, `enter-delay`, `exit-delay`, `opacity-duration`, `opacity-easing`, `pulse-delay`, `pulse-from-scale`, `browsing-opacity`, `dot-wave`, `dot-timeline`, `dot-wavelength`, `dot-start`, `dot-end`, `dot-direction`, `icon-origin`, `dot-radius`, `dot-spacing`, `dot-feather`, `idle-opacity`, `pulse-scale`, `pulse-opacity`, `pulse-duration`, `pause-pulse-browsing`, `font-size`, `gap`, `color`, `pulse-from-opacity`, `pulse-origin`, `pulse-glow-color`, `pulse-glow-radius`, `blank-icon`, `blank-line-height`, `ring`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `letter-spacing`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `font-weight`, `opacity`, `glow`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color`, `animation`, `animation-timeline`, `handoff` |
 | `instrumental ring` | `arc-color`, `track-color`, `gap`, `stroke-width`, `reverse`, `delay`, `trim`, `duration-scale`, `margin-block`, `wave-duration`, `wave-timeline`, `lobes`, `amplitude` |
-| `credits` | `background`, `border-width`, `border-color`, `border-radius`, `fit-content`, `align`, `line-height`, `font-family`, `padding-top`, `padding-bottom`, `padding-inline`, `color`, `label`, `font-size`, `font-weight`, `letter-spacing`, `opacity`, `focused-opacity`, `fade-duration` |
+| `credits` | `margin-top`, `background`, `border-width`, `border-color`, `border-radius`, `fit-content`, `align`, `line-height`, `font-family`, `padding-top`, `padding-bottom`, `padding-inline`, `color`, `label`, `font-size`, `font-weight`, `letter-spacing`, `opacity`, `focused-opacity`, `fade-duration`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `glow`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color`, `animation`, `animation-timeline`, `handoff` |
+| `credits:hover` | `color`, `opacity` |
 | `singer` | `color`, `active-color`, `glow-color`, `align`, `plate-origin`, `icon-origin`, `icon-margin-right` |
-| `stop` | `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `letter-spacing`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `font-weight`, `opacity`, `glow`, `transform`, `easing` |
+| `stop` | `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `letter-spacing`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `font-weight`, `opacity`, `glow`, `transform`, `easing`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `border-radius`, `border-width`, `plate-scale`, `plate-scale-y`, `plate-origin`, `plate-clip`, `plate-bands`, `plate-keyframe`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `background`, `border-color`, `backdrop`, `plate-accent-color`, `plate-tail-color`, `shadow-color` |
+| `background` | `video`, `artwork`, `brightness`, `framerate`, `highlight-gain`, `auto-dim` |
+| `background video` | `enabled`, `brightness-sample-size`, `framerate`, `color-smoothing`, `brightness-transition`, `brightness-interval`, `blur-passes`, `sample-width`, `sample-height`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `hdr-dithering`, `brightness`, `opacity`, `dim-strength` |
+| `background artwork` | `transition`, `blur-passes`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `brightness`, `opacity`, `dim-strength` |
+| `media` | `video` |
+| `media video` | `framerate`, `color-smoothing`, `color-stability`, `scene-cut` |
 
 | Function or easing | Value | Example |
 | --- | --- | --- |
+| `mix-color` | Two colors and a fraction · 0…1 | `mix-color(#ff8040, #80c0ff, line.progress)` |
 | `abs` | Number or length → nonnegative magnitude | `abs(line.distance)` |
 | `sin`, `cos` | Radians → −1…1 | `sin(time * 2 * pi)` |
 | `pi` | Number ≈ 3.14159 | `2 * pi` |

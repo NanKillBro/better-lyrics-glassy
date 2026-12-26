@@ -93,17 +93,21 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/"), readSubset
   };
 }
 
-export async function loadLyricsRenderer(): Promise<void> {
-  try {
-    const initialize: (
-      bytes: ArrayBuffer,
-      fonts: ReturnType<typeof rendererFonts>,
-      webglModule?: string
-    ) => Promise<void> = load;
-    await initialize(await rendererBytes(), rendererFonts(), chrome.runtime.getURL("wasm/braccato_gl.js"));
-  } catch (error) {
-    logCore(RENDERER_WASM_LOAD_FAILED_LOG, error);
-  }
+let loaded: Promise<void> | undefined;
+export function loadLyricsRenderer(): Promise<void> {
+  loaded ??= (async () => {
+    try {
+      const initialize: (
+        bytes: ArrayBuffer,
+        fonts: ReturnType<typeof rendererFonts>,
+        webglModule?: string
+      ) => Promise<void> = load;
+      await initialize(await rendererBytes(), rendererFonts(), chrome.runtime.getURL("wasm/braccato_gl.js"));
+    } catch (error) {
+      logCore(RENDERER_WASM_LOAD_FAILED_LOG, error);
+    }
+  })();
+  return loaded;
 }
 
 let dataUrl: Promise<string> | undefined;

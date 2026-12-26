@@ -1,4 +1,4 @@
-import { type PlaybackTheme, sourceSettings } from "@core/lyricsTheme/program";
+import { type PlaybackTheme, type Rule, sourceSettings } from "@core/lyricsTheme/program";
 import {
   canvasFor,
   createLyricsRenderer as createGpuLyricsRenderer,
@@ -56,6 +56,7 @@ import { getBrowserVendor } from "@core/browser";
 import { t } from "@core/i18n";
 import { logCore } from "@core/logger";
 import { decodeBase64 } from "@modules/ui/lyricFont";
+import { canFadePanel, markPanelFade, withPanelFade } from "@modules/ui/panelFade";
 import { requestPageFont } from "@modules/ui/pictureInPicture/bridge";
 import { readRendererMode } from "@modules/ui/rendererMode";
 import { rendererFonts } from "@modules/ui/rendererWasm";
@@ -70,9 +71,12 @@ type View = Omit<LyricsRenderer, "noteVisibilityChange" | "resumeAutoscroll"> & 
 };
 
 export interface LyricsViewOptions extends LyricsRendererOptions {
+  /** Fades the lyrics out towards the edges of YouTube Music's side panel. */
+  panelFade?: boolean;
   pip?: boolean;
   stageScale?: () => number;
   creditsLabel?: string;
+  onUnavailable?: () => void;
 }
 
 export type LyricsView = Omit<View, "setTheme"> & {
@@ -121,11 +125,11 @@ function ensureLoaded(): boolean {
 function hardwareAccelerationHint(): string {
   switch (getBrowserVendor()) {
     case "firefox":
-      return t("lyrics_rendererUnavailableHintFirefox");
+      return t("lyrics_accelerationOffHintFirefox");
     case "edge":
-      return t("lyrics_rendererUnavailableHintEdge");
+      return t("lyrics_accelerationOffHintEdge");
     default:
-      return t("lyrics_rendererUnavailableHintChromium");
+      return t("lyrics_accelerationOffHintChromium");
   }
 }
 
@@ -144,11 +148,14 @@ function createUnavailableView(doc: Document, mount?: HTMLElement): View {
       container.className = LYRICS_CLASS;
       const message = doc.createElement("div");
       message.className = `${ERROR_CLASS} ${RENDERER_UNAVAILABLE_CLASS}`;
-      message.textContent = t("lyrics_rendererUnavailable");
-      const hint = doc.createElement("p");
-      hint.className = RENDERER_UNAVAILABLE_HINT_CLASS;
-      hint.textContent = hardwareAccelerationHint();
-      container.replaceChildren(message, hint);
+      message.textContent = t("lyrics_accelerationOff");
+      const hints = [hardwareAccelerationHint(), t("lyrics_accelerationOffAlreadyOn")].map(text => {
+        const hint = doc.createElement("p");
+        hint.className = RENDERER_UNAVAILABLE_HINT_CLASS;
+        hint.textContent = text;
+        return hint;
+      });
+      container.replaceChildren(message, ...hints);
       mount.replaceChildren(container);
     },
     setLanguage() {},
@@ -158,6 +165,7 @@ function createUnavailableView(doc: Document, mount?: HTMLElement): View {
     clear,
     destroy: clear,
     noteUserScroll() {},
+    covers: () => true,
     clearOnScreenLyrics: () => false,
     scheduleLyricPositionUpdate() {},
     retickFromPlaybackClock: () => "ok",
@@ -169,6 +177,9 @@ function createUnavailableView(doc: Document, mount?: HTMLElement): View {
     renderer: null,
   };
 }
+
+/** The renderer sets this on the container. */
+const WAITING_FOR_FONTS = "data-waiting-for-fonts";
 
 const webglViews = new Set<View>();
 const compatibilityListeners = new Set<(active: boolean) => void>();
@@ -438,7 +449,7 @@ function buildLegacyAdapter(options: LyricsViewOptions): View {
   const legacy = createLegacyLyricsRenderer(
     options as unknown as Parameters<typeof createLegacyLyricsRenderer>[0]
   );
-  return Object.assign(legacy, { renderer: null }) as unknown as View;
+  return Object.assign(legacy, { renderer: null, covers: () => true }) as unknown as View;
 }
 
 /**
@@ -453,6 +464,8 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
   let active: View | null = activeGpu ? null : buildLegacyAdapter(options);
   let mount = options.mount;
   let theme: PlaybackTheme | undefined = lastAppliedTheme ?? undefined;
+  /** The theme's rules with the panel's fade, where that is for the renderer to draw. */
+  let fadingRules: Rule[] | null = null;
   let applied = "";
   let scoped = false;
   let scopesPlayback = false;
@@ -464,6 +477,30 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
   const effectiveOptions = (): LyricsViewOptions =>
     mount && mount !== options.mount ? { ...options, mount } : options;
 
+  /** Lyrics whose fonts are missing are plain text, which the renderer doesn't draw. */
+  let fontWait: MutationObserver | undefined;
+
+  function markFade() {
+    if (!options.panelFade || !mount) return;
+    const isDrawn =
+      activeGpu && !!active?.renderer && !!active.container && !active.container.hasAttribute(WAITING_FOR_FONTS);
+    markPanelFade(mount, isDrawn && !!fadingRules && canFadePanel(mount));
+  }
+
+  function followFonts() {
+    fontWait?.disconnect();
+    if (!options.panelFade || !activeGpu || !active?.container) return;
+    fontWait ??= new MutationObserver(markFade);
+    fontWait.observe(active.container, { attributeFilter: [WAITING_FOR_FONTS] });
+  }
+
+  function onDynamicRange(event: Event) {
+    state.hdr = (event as CustomEvent<{ hdr: boolean }>).detail.hdr;
+    updateAttributes();
+    markFade();
+    if (theme) setGpuThemeSettings(resolveSettings(theme.rules, state));
+  }
+
   function onBackend() {
     if (!active) return;
     const renderer = active.renderer;
@@ -471,8 +508,10 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
   }
 
   function detachRenderer() {
+    fontWait?.disconnect();
     mount?.removeEventListener("braccato:error", onRendererError);
     mount?.removeEventListener("braccato:backend", onBackend);
+    mount?.removeEventListener("braccato:dynamic-range", onDynamicRange);
   }
 
   function onRendererError(event: Event) {
@@ -489,6 +528,8 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
       active.destroy();
       active = createUnavailableView(options.document, mount);
       if (attached) active.setLyrics([]);
+      markFade();
+      options.onUnavailable?.();
     });
   }
 
@@ -497,14 +538,17 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
     delete mount.dataset.lyricsSourceSync;
     delete mount.dataset.lyricsPlaying;
     delete mount.dataset.lyricsFullscreen;
+    delete mount.dataset.lyricsHdr;
     delete mount.dataset.lyricsStage;
     delete mount.dataset.lyricsViewport;
+    delete mount.dataset.panelFade;
   }
 
   function updateAttributes() {
     if (!mount || !active?.container) return;
     mount.toggleAttribute("data-lyrics-playing", scopesPlayback && state.playing);
     mount.toggleAttribute("data-lyrics-fullscreen", scopesFullscreen && state.fullscreen);
+    mount.toggleAttribute("data-lyrics-hdr", !!state.hdr);
     mount.toggleAttribute("data-lyrics-stage", options.layout === "stage");
     if (state.viewport?.length) mount.dataset.lyricsViewport = state.viewport.join(" ");
     else delete mount.dataset.lyricsViewport;
@@ -521,6 +565,7 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
       const rendererChanged = active?.setTheme(legacyCss) ?? false;
       setGpuThemeSettings(theme.rules.length ? resolveSettings(theme.rules, state) : parseGpuThemeConfig(theme.css));
       applied = key;
+      markFade();
       return rendererChanged;
     }
     const stage = options.layout === "stage";
@@ -535,8 +580,10 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
     const rootEl = options.document.documentElement;
     const disableBlur = rootEl?.hasAttribute("blyrics-disable-lyrics-blur") ?? false;
     const unblurUpcoming = rootEl?.hasAttribute("blyrics-unblur-upcoming") ?? false;
+    const baseRules = (canFadePanel(mount) && fadingRules) || theme.rules;
     const key = [
       "gpu",
+      baseRules === fadingRules,
       scopesSync && state.sync,
       scopesPlayback && state.playing,
       state.fullscreen,
@@ -549,7 +596,7 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
     if (!force && applied === key) return false;
     let rendererChanged = false;
     if (active) {
-      let rules = theme.rules;
+      let rules = baseRules;
       if (disableBlur) {
         rules = [
           ...rules,
@@ -577,9 +624,10 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
       const inputData = {
         rules,
         viewport: state.viewport ?? [],
-        values: options.creditsLabel
-          ? { "--blyrics-credits-label": options.creditsLabel }
-          : ({} as Record<string, string>),
+        values: {
+          ...theme.albumColors,
+          ...(options.creditsLabel && { "--blyrics-credits-label": options.creditsLabel }),
+        },
         sync: state.sync,
         playing: state.playing,
         host: { mode, root: 10, fullscreen: state.fullscreen, stage_scale: scale, stylized: theme.stylized ?? true },
@@ -587,6 +635,7 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
       const apply: (css: string, input: typeof inputData) => boolean = active.setTheme.bind(active);
       rendererChanged = apply(theme.css, inputData);
       applied = key;
+      markFade();
     }
     setLegacyThemeSettings(parseLegacyThemeConfig(withLegacyLetterWaveDefault(theme.css)));
     const settingsChanged = setGpuThemeSettings(
@@ -626,6 +675,7 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
         } else {
           logCore(RENDERER_UNAVAILABLE_LOG);
           active = createUnavailableView(options.document, mount);
+          options.onUnavailable?.();
         }
       } else {
         active = buildLegacyAdapter(effectiveOptions());
@@ -640,7 +690,8 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
   function applyProgram(next: PlaybackTheme): boolean {
     if (destroyed) return false;
     clearQueries();
-    queries = viewportQueries(next.rules, options.window);
+    fadingRules = options.panelFade ? withPanelFade(next) : null;
+    queries = viewportQueries(fadingRules ?? next.rules, options.window);
     for (const query of queries.values()) query.addEventListener("change", refreshViewport);
     state.viewport = matchedViewport(queries);
     theme = next;
@@ -718,10 +769,13 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
       if (view.renderer) {
         mount?.addEventListener("braccato:error", onRendererError);
         mount?.addEventListener("braccato:backend", onBackend);
+        mount?.addEventListener("braccato:dynamic-range", onDynamicRange);
       } else {
         decorateLegacyLines();
       }
       updateAttributes();
+      followFonts();
+      markFade();
     },
     applyProgram,
     setTheme(css: string) {
@@ -772,6 +826,7 @@ export function createLyricsView(options: LyricsViewOptions): LyricsView {
     noteUserScroll: () => active?.noteUserScroll(),
     noteVisibilityChange: () => active?.noteVisibilityChange?.(),
     resumeAutoscroll: () => active?.resumeAutoscroll?.(),
+    covers: area => active?.covers?.(area) ?? true,
     clearOnScreenLyrics: () => active?.clearOnScreenLyrics() ?? false,
     scheduleLyricPositionUpdate: (isTicking, retick) => active?.scheduleLyricPositionUpdate(isTicking, retick),
     retickFromPlaybackClock(buildOptions) {

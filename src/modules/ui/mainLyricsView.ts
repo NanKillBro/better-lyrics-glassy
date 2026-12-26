@@ -21,6 +21,15 @@ function invalidateAfter<Args extends unknown[], Result>(
 
 // -- The side panel's view --------------------------
 
+let isUnavailable = false;
+let unavailableListener: (() => void) | null = null;
+
+/** Calls `listener` once the browser turns out unable to draw lyrics, which holds until the page reloads. */
+export function onMainViewUnavailable(listener: () => void): void {
+  unavailableListener = listener;
+  if (isUnavailable) listener();
+}
+
 /**
  * The side panel's lyrics view. Created at import time, long before YouTube Music has rendered a
  * lyrics tab, so it is given no mount: the injection names one once it has built the wrapper.
@@ -87,6 +96,11 @@ export const mainView: Omit<LyricsView, "destroy"> = createLyricsView({
   window,
   creditsLabel: t("lyrics_writtenBy"),
   host: mainViewHost,
+  panelFade: true,
+  onUnavailable() {
+    isUnavailable = true;
+    unavailableListener?.();
+  },
 });
 const baseMainTick = mainView.tick;
 mainView.tick = (currentTimeS, options) => baseMainTick(currentTimeS, resolveMainViewTickOptions(options));

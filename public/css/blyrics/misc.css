@@ -70,3 +70,11 @@
 	max-width: 48ch;
 	opacity: var(--blyrics-error-opacity);
 }
+
+.blyrics-renderer-unavailable-hint + .blyrics-renderer-unavailable-hint {
+	margin-top: 1.6rem;
+}
+
+.blyrics-renderer-unavailable ~ :is(.blyrics-footer, .blyrics-no-lyrics-button-container) {
+	display: none;
+}

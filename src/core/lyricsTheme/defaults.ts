@@ -1,6 +1,6 @@
 import type { PlaybackTheme } from "@core/lyricsTheme/program";
-import { defaultTheme } from "@theme-compiler/defaultTheme";
-import { glassyTheme as compiledGlassyTheme } from "@theme-compiler/glassyTheme";
+import { defaultTheme } from "@core/generated/defaultTheme";
+import { glassyTheme as compiledGlassyTheme } from "@core/generated/glassyTheme";
 
 export const DEFAULT_THEME_FILE = "Default.rics";
 

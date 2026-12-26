@@ -288,6 +288,7 @@ assert.deepEqual(qualityCalls, [], "disposed bridges ignore settings and async c
   );
   const optDoc = optDom.window.document;
   const optVideo = optDoc.querySelector("ytmusic-player video")!;
+  Object.defineProperty(optDoc, "hidden", { value: false, configurable: true });
   const optPlayerBar = optDoc.querySelector("ytmusic-player-bar")!;
   const optMoviePlayer = optDoc.getElementById("movie_player")!;
   let optHost = optDoc.querySelector("ytmusic-player")!;
@@ -410,6 +411,7 @@ assert.deepEqual(qualityCalls, [], "disposed bridges ignore settings and async c
     `<ytmusic-player><video id="artwork"></video><div id="movie_player"><video class="video-stream html5-main-video"></video></div></ytmusic-player>`
   );
   const recoveryDoc = recoveryDom.window.document;
+  Object.defineProperty(recoveryDoc, "hidden", { value: false, configurable: true });
   const recoveryVideo = recoveryDoc.querySelector<HTMLVideoElement>("#movie_player video")!;
   const artwork = recoveryDoc.getElementById("artwork")!;
   let paused = false;

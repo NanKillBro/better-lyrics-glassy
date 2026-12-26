@@ -5,7 +5,7 @@ import {
   DISCORD_INVITE_URL,
   GITHUB_REPO_URL,
   GITHUB_SPONSORS_URL,
-  SHADERS_SITE_URL,
+  HOMEPAGE_URL,
   UNISON_API_BASE_URL,
 } from "@constants";
 import { t } from "@core/i18n";
@@ -79,7 +79,8 @@ export function renderAboutLinks(root: ParentNode): void {
     if (el) fillLinked(el, key, links);
   }
   const externalLinks: Record<string, Link> = {
-    shaders: { href: SHADERS_SITE_URL, text: t("lyrics_getShaders") },
+    privacy: { href: `${HOMEPAGE_URL}/privacy`, text: t("options_about_privacyPolicy") },
+    terms: { href: `${HOMEPAGE_URL}/terms`, text: t("options_about_termsOfService") },
   };
   for (const [name, link] of Object.entries(externalLinks)) {
     const el = root.querySelector<HTMLElement>(`[data-linked="${name}"]`);
