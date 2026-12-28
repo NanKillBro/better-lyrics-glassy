@@ -47,6 +47,34 @@
   ]);
   const styleObservedElements = new WeakSet();
 
+  const isOverlayOpen = (el) =>
+    typeof el.opened === 'boolean' ? el.opened : el.hasAttribute('opened');
+
+  const restoreOpenOverlay = (el) => {
+    if (el._ytmCloseTimer) {
+      clearTimeout(el._ytmCloseTimer);
+      el._ytmCloseTimer = null;
+    }
+    if (el._ytmOpenTimer) {
+      clearTimeout(el._ytmOpenTimer);
+      el._ytmOpenTimer = null;
+    }
+    const restoreZ = el.style.zIndex || el._ytmSavedZIndex;
+    el.classList.remove('ytm-fade-out-menu', 'ytm-fade-out-dialog', 'ytm-is-fading-out');
+    el.style.removeProperty('display');
+    el.style.removeProperty('animation');
+    el.style.removeProperty('pointer-events');
+    // Keep non-important z-index so the dialog stays above tp-yt-iron-overlay-backdrop.
+    el.style.removeProperty('z-index');
+    if (restoreZ) {
+      el.style.setProperty('z-index', restoreZ);
+    }
+    el.dataset.stableOpen = 'true';
+    el._ytmSavedZIndex = null;
+    el._ytmFadeAnim = null;
+    el._ytmFadeAnimName = null;
+  };
+
   const handleMutations = (mutations) => {
     mutations.forEach((mutation) => {
       const el = mutation.target;
@@ -62,15 +90,26 @@
         styleObserver.observe(el, { attributes: true, attributeFilter: ['style'] });
       }
 
+      const isOpen = isOverlayOpen(el);
+
       // =====================================================================
       // GUARD: Chặn YouTube ghi đè style khi đang fade-out (cả menu & dialog)
       // =====================================================================
       if (el.classList.contains('ytm-is-fading-out')) {
+        const isReopening =
+          isOpen ||
+          (typeof el.opened !== 'boolean' &&
+            mutation.attributeName === 'aria-hidden' &&
+            el.getAttribute('aria-hidden') !== 'true');
+        if (isReopening) {
+          restoreOpenOverlay(el);
+          return;
+        }
         if (mutation.attributeName === 'style') {
           let needFix = false;
           if (el.style.display !== 'block') needFix = true;
           if (el._ytmSavedZIndex && el.style.zIndex !== el._ytmSavedZIndex) needFix = true;
-          if (el._ytmFadeAnim && !el.style.animation.includes('Fade')) needFix = true;
+          if (el._ytmFadeAnimName && !el.style.animation.includes(el._ytmFadeAnimName)) needFix = true;
 
           if (needFix) {
             el.style.setProperty('display', 'block', 'important');
@@ -86,7 +125,8 @@
       }
 
       // Xác định trạng thái hiện tại
-      const isHidden = !el.hasAttribute('opened') && (el.style.display === 'none' || el.getAttribute('aria-hidden') === 'true');
+      // tp-yt-paper-dialog and tp-yt-iron-dropdown expose `opened` as a property, not an attribute.
+      const isHidden = !isOpen && (el.style.display === 'none' || el.getAttribute('aria-hidden') === 'true');
       const isVisible = !isHidden;
 
       if (isVisible) {
@@ -94,8 +134,9 @@
         el.classList.remove('ytm-fade-out-menu', 'ytm-fade-out-dialog', 'ytm-is-fading-out');
         el._ytmSavedZIndex = null;
         el._ytmFadeAnim = null;
-        el.style.removeProperty('animation');
-        el.style.removeProperty('pointer-events');
+        el._ytmFadeAnimName = null;
+        if (el.style.animation) el.style.removeProperty('animation');
+        if (el.style.pointerEvents) el.style.removeProperty('pointer-events');
         if (el._ytmCloseTimer) {
           clearTimeout(el._ytmCloseTimer);
           el._ytmCloseTimer = null;
@@ -128,6 +169,7 @@
               if (computed && computed !== 'auto') el._ytmSavedZIndex = computed;
             }
 
+            el._ytmFadeAnimName = 'menuFadeOut';
             el._ytmFadeAnim = 'menuFadeOut 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) forwards';
 
             el.style.setProperty('display', 'block', 'important');
@@ -141,6 +183,11 @@
             console.debug('[GlassyUI: Dialogs] 💨 Fading out menu popup');
 
             el._ytmCloseTimer = setTimeout(() => {
+              el._ytmCloseTimer = null;
+              if (isOverlayOpen(el)) {
+                restoreOpenOverlay(el);
+                return;
+              }
               el.classList.remove('ytm-fade-out-menu', 'ytm-is-fading-out');
               el.style.setProperty('display', 'none');
               el.style.removeProperty('z-index');
@@ -148,6 +195,7 @@
               el.style.removeProperty('pointer-events');
               el._ytmSavedZIndex = null;
               el._ytmFadeAnim = null;
+              el._ytmFadeAnimName = null;
             }, 300);
           } else {
             // ─── DIALOG: Cách mới — inline override để hoạt động ở player page ───
@@ -157,6 +205,7 @@
               if (computed && computed !== 'auto') el._ytmSavedZIndex = computed;
             }
 
+            el._ytmFadeAnimName = 'popupXuatHienNguoc';
             el._ytmFadeAnim = 'popupXuatHienNguoc 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) forwards';
 
             el.style.setProperty('display', 'block', 'important');
@@ -169,12 +218,18 @@
             console.debug('[GlassyUI: Dialogs] 💨 Fading out dialog popup');
 
             el._ytmCloseTimer = setTimeout(() => {
+              el._ytmCloseTimer = null;
+              if (isOverlayOpen(el)) {
+                restoreOpenOverlay(el);
+                return;
+              }
               el.classList.remove('ytm-fade-out-dialog', 'ytm-is-fading-out');
               el.style.setProperty('display', 'none');
               el.style.removeProperty('z-index');
               el.style.removeProperty('animation');
               el._ytmSavedZIndex = null;
               el._ytmFadeAnim = null;
+              el._ytmFadeAnimName = null;
             }, 300);
           }
         }
