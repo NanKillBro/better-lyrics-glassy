@@ -595,7 +595,7 @@ tp-yt-paper-listbox.music-together-popup-container {
   -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
   border-radius: 16px !important;
   border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.15) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4) !important;
   padding: 8px !important;
   color: #ffffff !important;
   overflow: hidden !important;
@@ -2454,7 +2454,7 @@ html:not(.glassy-transparent-player) ytmusic-player-queue ytmusic-player-queue-i
 ytmusic-player-queue ytmusic-player-queue-item[selected=""] {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.1)) !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4) !important;
   transform: scale(1.02) !important;
   margin-top: 6px !important;
   margin-bottom: 10px !important;
@@ -2666,7 +2666,7 @@ tp-yt-paper-toast {
   -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
   border-radius: 14px !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), inset 0 1px 2px rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3) !important;
 }
 
 /* Fix chữ bên trong để luôn dễ đọc trên nền glass */
@@ -2821,7 +2821,7 @@ ytmusic-player-page tp-yt-paper-tabs.tab-header-container.blyrics-dock-collapsed
   background: rgba(20, 20, 20, 0.8) !important; /* More opaque background */
   backdrop-filter: blur(25px) saturate(1.8) !important; /* Blurs out the tabs behind it */
   border-color: rgba(255, 255, 255, 0.25) !important;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5) !important;
 }
 
 /* Fade-in text on hover */
@@ -2877,8 +2877,7 @@ ytmusic-player-page[player-fullscreened] .blyrics-dock[data-position="bottom-cen
   
   /* Viền khúc xạ sáng nhẹ & đổ bóng chiều sâu */
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35),
-              inset 0 1px 1px rgba(255, 255, 255, 0.15) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35) !important;
   
   z-index: 10 !important;
   transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
@@ -2888,8 +2887,7 @@ ytmusic-player-page[player-fullscreened] .blyrics-dock[data-position="bottom-cen
 .top-row-buttons.ytmusic-player:hover {
   background: rgba(0, 0, 0, 0.55) !important;
   border-color: rgba(255, 255, 255, 0.22) !important;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45),
-              inset 0 1px 1px rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45) !important;
 }
 
 /* Xử lý wrapper div (như player-quality-button nằm trong thẻ div) */
@@ -3083,6 +3081,24 @@ ytmusic-chip-cloud-renderer:not(#steering-chips) #chips.ytmusic-chip-cloud-rende
   #layout:not([player-fullscreened]) > ytmusic-player-bar #progress-bar.ytmusic-player-bar:not([dragging]) #sliderKnob {
     transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
+}
+
+/* Timeline hover timestamp pill (legacy player bar & A/B miniplayer) */
+#hover-time-info.ytmusic-player-bar,
+.ytMusicMiniPlayerHoverTimeInfo {
+  top: -10px !important;
+  padding: 5px 10px !important;
+  border-radius: 10px !important;
+  background: rgba(var(--ytmusic-album-color-dark, 20, 20, 24), 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+  color: rgba(255, 255, 255, 0.95) !important;
+  font-size: 12px !important;
+  line-height: 1.2 !important;
+  font-weight: 600 !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: 0.02em !important;
+  pointer-events: none !important;
 }
 
 /* Volume / repeat / shuffle popup floats above the player bar */
