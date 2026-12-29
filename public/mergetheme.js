@@ -2993,6 +2993,112 @@ ytmusic-player[player-ui-state="FULLSCREEN"] .top-row-buttons,
   visibility: hidden !important;
   pointer-events: none !important;
 }
+
+/* ============================================== */
+/* 11. SOFT EDGE FADES, INSET SEEK BAR & POPUP    */
+/* ============================================== */
+@property --glassy-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --glassy-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes glassy-fade-start {
+  to {
+    --glassy-fade-start: 32px;
+  }
+}
+@keyframes glassy-fade-end {
+  from {
+    --glassy-fade-end: 32px;
+  }
+}
+
+/* Softly fade scrollable Up Next queue & sidebar playlists where cut off */
+ytmusic-player-page:not([player-fullscreened]) #tab-renderer:not([page-type]),
+ytmusic-guide-section-renderer #items.scroller {
+  mask-image: linear-gradient(transparent, black var(--glassy-fade-start), black calc(100% - var(--glassy-fade-end)), transparent);
+  animation: glassy-fade-start linear both, glassy-fade-end linear both;
+  animation-timeline: scroll(self);
+  animation-range: 0 48px, calc(100% - 48px) 100%;
+}
+
+/* Horizontal scroll fades for carousels (legacy & new grid-carousel) and filter chips (excluding #steering-chips) */
+ytmusic-carousel #items,
+ytmusic-grid-carousel-shelf .ytmusicGridCarouselShelfContents,
+ytmusic-chip-cloud-renderer:not(#steering-chips) #chips.ytmusic-chip-cloud-renderer {
+  mask-image: linear-gradient(to right, transparent, black var(--glassy-fade-start), black calc(100% - var(--glassy-fade-end)), transparent);
+  animation: glassy-fade-start linear both, glassy-fade-end linear both;
+  animation-timeline: scroll(self inline);
+  animation-range: 0 48px, calc(100% - 48px) 100%;
+}
+
+/* Inset seek bar (16px each side), soft white lift preserving album-color gradient, and ease-out jump transitions */
+#layout:not([player-fullscreened]) > ytmusic-player-bar #progress-bar.ytmusic-player-bar {
+  left: 0 !important;
+  width: calc(100vw - 32px) !important;
+}
+#layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper {
+  left: 16px !important;
+  right: 16px !important;
+  width: auto !important;
+}
+#layout:not([player-fullscreened]) > ytmusic-player-bar #progress-bar.ytmusic-player-bar,
+#layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper,
+#layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper .ytMusicMiniPlayerProgressBar {
+  --glassy-seek-color-1: color-mix(in oklab, var(--paper-progress-active-color-1, white) 72%, white);
+  --glassy-seek-color-2: color-mix(in oklab, var(--paper-progress-active-color-2, var(--paper-progress-active-color-1, white)) 72%, white);
+  --paper-slider-active-color: linear-gradient(
+    to right,
+    var(--glassy-seek-color-1) 80%,
+    var(--glassy-seek-color-2) 100%
+  ) !important;
+  --paper-slider-knob-color: var(--glassy-seek-color-1) !important;
+  --paper-slider-knob-start-color: var(--glassy-seek-color-2) !important;
+  --paper-slider-container-color: rgba(255, 255, 255, 0.28);
+  --paper-slider-secondary-color: rgba(255, 255, 255, 0.16);
+  --paper-progress-height: 3px;
+  --yt-sys-color-baseline--static-brand-red: var(--glassy-seek-color-1) !important;
+  --yt-sys-color-baseline--static-magenta: var(--glassy-seek-color-2) !important;
+}
+#layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBar::-webkit-slider-thumb {
+  background: var(--glassy-seek-color-1) !important;
+}
+#layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBar::-moz-range-thumb {
+  background: var(--glassy-seek-color-1) !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #layout:not([player-fullscreened]) > ytmusic-player-bar #progress-bar.ytmusic-player-bar:not([dragging]) #primaryProgress {
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+  #layout:not([player-fullscreened]) > ytmusic-player-bar #progress-bar.ytmusic-player-bar:not([dragging]) #sliderKnob {
+    transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+}
+
+/* Volume / repeat / shuffle popup floats above the player bar */
+ytmusic-player-bar #expanding-menu {
+  @media (min-height: 261px) {
+    inset: auto 12px calc(100% + 8px) auto !important;
+  }
+  padding: 6px 12px !important;
+  border-radius: 14px !important;
+  background: rgba(20, 20, 24, 0.72) !important;
+  backdrop-filter: blur(24px);
+  html.glassy-transparent-player & {
+    background: rgba(20, 20, 24, 0.94) !important;
+    backdrop-filter: none;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 -24px;
+  }
+}
 `;
 
 function ensureStyleAfterBlyrics(styleEl) {
