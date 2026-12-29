@@ -263,19 +263,48 @@ ytmusic-miniplayer,
 /* THANH ĐIỀU HƯỚNG & TITLE BAR - HIỆU ỨNG KÍNH NỐI LIỀN */
 html:not(.glassy-transparent-player) body #nav-bar-background.ytmusic-app-layout {
   top: 0 !important;
-  height: calc(var(--ytmusic-nav-bar-height) + var(--menu-bar-height, 0px) + 40px) !important;
+  height: calc(var(--ytmusic-nav-bar-height) + var(--menu-bar-height, 0px) + 48px) !important;
   opacity: 1;
-  backdrop-filter: blur(32px) !important;
-  -webkit-backdrop-filter: blur(32px) !important;
-  mask-image: linear-gradient(to bottom, black 55%, rgba(0, 0, 0, 0.75) 70%, rgba(0, 0, 0, 0.25) 86%, transparent) !important;
-  -webkit-mask-image: linear-gradient(to bottom, black 55%, rgba(0, 0, 0, 0.75) 70%, rgba(0, 0, 0, 0.25) 86%, transparent) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+  will-change: auto !important;
+  view-transition-name: none !important;
   background: transparent !important;
   border-bottom: transparent !important;
   border-top: 0 !important;
   pointer-events: none;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  &::before {
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    mask-image: linear-gradient(to bottom, black 60%, rgba(0, 0, 0, 0.7) 75%, rgba(0, 0, 0, 0.25) 90%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, black 60%, rgba(0, 0, 0, 0.7) 75%, rgba(0, 0, 0, 0.25) 90%, transparent);
+  }
+  &::after {
+    backdrop-filter: blur(32px);
+    -webkit-backdrop-filter: blur(32px);
+    mask-image: linear-gradient(to bottom, black 38%, rgba(0, 0, 0, 0.75) 52%, rgba(0, 0, 0, 0.25) 68%, transparent 80%);
+    -webkit-mask-image: linear-gradient(to bottom, black 38%, rgba(0, 0, 0, 0.75) 52%, rgba(0, 0, 0, 0.25) 68%, transparent 80%);
+  }
 }
 
-ytmusic-app-layout.content-scrolled #nav-bar-divider {
+:where(body:not(.unobtrusive-player--did-play)) #layout[player-ui-state="PLAYER_PAGE_OPEN"] #nav-bar-background.ytmusic-app-layout::before,
+:where(body:not(.unobtrusive-player--did-play)) #layout[player-ui-state="PLAYER_PAGE_OPEN"] #nav-bar-background.ytmusic-app-layout::after,
+#layout:is([player-ui-state="FULLSCREEN"], [player-fullscreened]) #nav-bar-background.ytmusic-app-layout::before,
+#layout:is([player-ui-state="FULLSCREEN"], [player-fullscreened]) #nav-bar-background.ytmusic-app-layout::after {
+  content: none !important;
+}
+
+#nav-bar-divider.ytmusic-app-layout {
   display: none !important;
 }
 
@@ -3097,21 +3126,41 @@ ytmusic-chip-cloud-renderer:not(#steering-chips) #chips.ytmusic-chip-cloud-rende
   pointer-events: none !important;
 }
 
-/* Gradual single-layer blur on #player-bar-background (desktop, non-transparent-player) */
+/* Gradual two-layer blur on #player-bar-background (desktop, non-transparent-player) */
 @media (min-width: 616px) {
   html:not(.glassy-transparent-player) ytmusic-app-layout:not([player-ui-state="PLAYER_PAGE_OPEN"], [player-ui-state="INACTIVE"], [player-ui-state="FULLSCREEN"], [player-fullscreened]) > #player-bar-background.ytmusic-app-layout,
   html:not(.glassy-transparent-player) body.unobtrusive-player--did-play ytmusic-app-layout[player-ui-state="PLAYER_PAGE_OPEN"]:not([player-fullscreened]) > #player-bar-background.ytmusic-app-layout {
     top: auto !important;
     bottom: 0 !important;
     height: calc(var(--ytmusic-player-bar-height) + 40px) !important;
-    backdrop-filter: blur(32px) !important;
-    -webkit-backdrop-filter: blur(32px) !important;
-    mask-image: linear-gradient(to top, black 55%, rgba(0, 0, 0, 0.75) 70%, rgba(0, 0, 0, 0.25) 86%, transparent) !important;
-    -webkit-mask-image: linear-gradient(to top, black 55%, rgba(0, 0, 0, 0.75) 70%, rgba(0, 0, 0, 0.25) 86%, transparent) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
     animation-fill-mode: backwards !important;
     will-change: auto !important;
     view-transition-name: none !important;
     pointer-events: none;
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    &::before {
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      mask-image: linear-gradient(to top, black 60%, rgba(0, 0, 0, 0.7) 75%, rgba(0, 0, 0, 0.25) 90%, transparent);
+      -webkit-mask-image: linear-gradient(to top, black 60%, rgba(0, 0, 0, 0.7) 75%, rgba(0, 0, 0, 0.25) 90%, transparent);
+    }
+    &::after {
+      backdrop-filter: blur(32px);
+      -webkit-backdrop-filter: blur(32px);
+      mask-image: linear-gradient(to top, black 50%, rgba(0, 0, 0, 0.75) 62%, rgba(0, 0, 0, 0.25) 78%, transparent 90%);
+      -webkit-mask-image: linear-gradient(to top, black 50%, rgba(0, 0, 0, 0.75) 62%, rgba(0, 0, 0, 0.25) 78%, transparent 90%);
+    }
   }
   /* Keep the bar and right controls out of backdrop-root isolation so #expanding-menu blurs the page */
   html:not(.glassy-transparent-player) ytmusic-app-layout:not([player-fullscreened]) > :is(ytmusic-player-bar, ytmusic-miniplayer) {
