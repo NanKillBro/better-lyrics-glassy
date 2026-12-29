@@ -1591,6 +1591,16 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
     thumbnailContainer.appendChild(imgElm);
   }
 
+  imgElm.addEventListener(
+    "error",
+    () => {
+      if (imgElm.naturalWidth === 0) {
+        imgElm.classList.add(HIDDEN_CLASS);
+      }
+    },
+    { signal }
+  );
+
   let safetyNetTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Safety net: force new image visible after 5s, covering ALL failure modes —

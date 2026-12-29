@@ -49,6 +49,7 @@ import {
 import { getResumeScrollElement } from "@modules/ui/resumeScrollButton";
 import { readRendererMode } from "@modules/ui/rendererMode";
 import { isLyricsWantedOffTab } from "@modules/ui/secondaryViews";
+import { setupOfflineLyricsTab } from "@modules/ui/offlineLyricsTab";
 import { invalidateViewVisibilityCache } from "@modules/ui/visibilityCache";
 import { invalidateScrollHostMetrics } from "@modules/ui/lyricsHost";
 import { logCore, logError } from "@core/logger";
@@ -223,6 +224,37 @@ export function setupWakeLockForFullscreen(): void {
  * Enables the lyrics tab and prevents it from being disabled by YouTube Music.
  * Sets up a MutationObserver to watch for attribute changes.
  */
+export function initOfflineLyricsTab(): () => void {
+  return setupOfflineLyricsTab({
+    onSelectLyrics: () => {
+      invalidateViewVisibilityCache();
+      invalidateScrollHostMetrics();
+      currentTab = 1;
+      getResumeScrollElement().classList.remove("blyrics-hidden");
+      if (!isSelectingLyricsTab && !AppState.areLyricsLoaded) {
+        logCore(LYRICS_TAB_CLICKED_LOG);
+        cleanup();
+        renderLoader();
+        reloadLyrics();
+      } else if (AppState.areLyricsLoaded) {
+        AppState.areLyricsTicking = true;
+        mainView.renderer?.setHidden(false);
+        mainView.relayout();
+        syncPlayback();
+      }
+    },
+    onSelectQueue: () => {
+      invalidateViewVisibilityCache();
+      invalidateScrollHostMetrics();
+      currentTab = 0;
+      AppState.areLyricsTicking = false;
+      mainView.renderer?.setHidden(true);
+      getResumeScrollElement().classList.add("blyrics-hidden");
+      syncPlayback();
+    },
+  });
+}
+
 export function enableLyricsTab(): void {
   const tabSelector = document.getElementsByClassName(TAB_HEADER_CLASS)[1] as HTMLElement;
   if (!tabSelector) {

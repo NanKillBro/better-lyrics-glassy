@@ -38,6 +38,7 @@ import { disposeThemeSongObserver, observeThemeSong } from "@modules/ui/themeSon
 import {
   disableInertWhenFullscreen,
   enableLyricsTab,
+  initOfflineLyricsTab,
   initializeLyrics,
   lyricReloader,
   onFullscreenChange,
@@ -81,6 +82,7 @@ async function modify(
   publishPictureInPictureResources();
   setupAdObserver();
   onCleanup(setupFullscreenWindowBridge());
+  onCleanup(initOfflineLyricsTab());
   enableLyricsTab();
   observeLyricsPageType();
   hideDockWhenLyricsUnavailable();

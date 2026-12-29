@@ -11,6 +11,7 @@ import { type LineData, type LyricsData, processLyrics } from "@modules/lyrics/i
 import { flushLoader, refreshDockSources, refreshShownUnisonData, renderLoader } from "@modules/ui/dom";
 import { requestAnimationLoopSync, shouldEnableMainLyricsTicking } from "@modules/ui/idleTickSuspension";
 import { isLyricsWantedOffTab, publishSecondaryViews } from "@modules/ui/secondaryViews";
+import { hasNativeLyricsTab, isOfflineEnvironment } from "@modules/ui/offlineLyricsTab";
 import { LyricsLoadTimer } from "./lyricsLoadTimings";
 import type { Lyric, LyricSourceResult, ProviderParameters, SourceMapType } from "./providers/shared";
 import {
@@ -267,6 +268,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
   try {
     // We should get recalled if we were executed without a valid song/artist and aren't able to get lyrics
 
+    const offlineFastPath = isOfflineEnvironment() || !hasNativeLyricsTab();
     lyricsTimer.begin("song-metadata(initial)");
     let matchingSong = await getSongMetadata(videoId, 1, signal);
     lyricsTimer.end("song-metadata(initial)");
@@ -312,7 +314,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       shouldCleanupLoader = true;
       clearTranslationCache();
       lyricsTimer.begin("song-metadata(settled)");
-      matchingSong = await getSongMetadata(videoId, 250, signal);
+      matchingSong = await getSongMetadata(videoId, offlineFastPath ? 1 : 250, signal);
       lyricsTimer.end("song-metadata(settled)");
       segmentMap = matchingSong?.segmentMap || null;
       AppState.areLyricsLoaded = false;
@@ -346,7 +348,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     song = song.trim();
     artist = normalizeArtist(artist);
     lyricsTimer.begin("song-album");
-    let album = await getSongAlbum(videoId, signal);
+    let album = offlineFastPath ? null : await getSongAlbum(videoId, signal);
     lyricsTimer.end("song-album");
     if (!album) {
       album = "";
@@ -381,7 +383,9 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     let ytLyricsEarlyInjectAbortController = new AbortController();
 
     const ytLyricsStart = performance.now();
-    let ytLyricsPromise = getLyrics(providerParameters, "yt-lyrics")
+    let ytLyricsPromise = offlineFastPath
+      ? Promise.resolve(null)
+      : getLyrics(providerParameters, "yt-lyrics")
       .then(lyrics => {
         lyricsTimer.add("yt-lyrics", performance.now() - ytLyricsStart, true);
         if (!AppState.areLyricsLoaded && lyrics && !signal.aborted) {

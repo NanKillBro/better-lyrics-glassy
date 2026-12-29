@@ -159,6 +159,10 @@ ytmusic-message-renderer.ytmusic-tab-renderer {
   display: none !important;
 }
 
+#tab-renderer[data-blyrics-offline-lyrics-active="true"] > :not([id^="blyrics-"]):not([class*="blyrics"]):not([class*="autoscroll"]) {
+  display: none !important;
+}
+
 ytmusic-player-page:not([is-mweb-modernization-enabled])[blyrics-video-mode]
 .side-panel.ytmusic-player-page {
   margin: 0 0 0 calc(var(--ytmusic-player-page-content-gap) / 2);

@@ -2518,6 +2518,11 @@ ytmusic-queue-header-renderer {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3) !important;
 }
 
+/* Hide empty queue header (e.g. offline mode renders an empty header element) */
+ytmusic-queue-header-renderer:not(:has(yt-formatted-string:not([is-empty]), #buttons > *, a, button)) {
+  display: none !important;
+}
+
 html:not(.glassy-transparent-player) ytmusic-player-page ytmusic-chip-cloud-renderer#steering-chips,
 html:not(.glassy-transparent-player) ytmusic-queue-header-renderer,
 html:not(.glassy-transparent-player) .autoplay.ytmusic-tab-renderer {
