@@ -50,6 +50,11 @@
   const isOverlayOpen = (el) =>
     typeof el.opened === 'boolean' ? el.opened : el.hasAttribute('opened');
 
+  const isExcludedDialog = (el) =>
+    el.tagName === 'TP-YT-PAPER-DIALOG' &&
+    ((el.noCancelOnOutsideClick === true && !el.withBackdrop && !el.modal) ||
+      Boolean(el.querySelector('ytmusic-mealbar-promo-renderer, yt-mealbar-promo-renderer')));
+
   const restoreOpenOverlay = (el) => {
     if (el._ytmCloseTimer) {
       clearTimeout(el._ytmCloseTimer);
@@ -84,6 +89,7 @@
       const isDialog = !isMenu && el.matches(DIALOG_SELECTOR);
 
       if (!isMenu && !isDialog) return;
+      if (isDialog && isExcludedDialog(el)) return;
 
       if (!styleObservedElements.has(el)) {
         styleObservedElements.add(el);
@@ -241,6 +247,7 @@
   const observer = new MutationObserver(handleMutations);
 
   document.querySelectorAll(`${MENU_SELECTOR}, ${DIALOG_SELECTOR}`).forEach((el) => {
+    if (isExcludedDialog(el)) return;
     if (!styleObservedElements.has(el)) {
       styleObservedElements.add(el);
       styleObserver.observe(el, { attributes: true, attributeFilter: ['style'] });
