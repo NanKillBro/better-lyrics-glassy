@@ -12,6 +12,10 @@ import {
 } from "@constants";
 import { attachHoldRepeat } from "@core/holdRepeat";
 import {
+  applyGlassyLanguagePayload,
+  type SyncedLanguagePayload,
+} from "@core/appLanguageSync";
+import {
   getLanguageDisplayName,
   initI18n,
   loadLocaleOverride,
@@ -793,12 +797,32 @@ function mountDropdownFields(): void {
     { value: "note", label: t("options_display_instrumentalStyle_note") },
   ]);
   mountDropdownField("translationLanguage", t("options_language_translationLanguage"), [...TRANSLATION_LANGUAGES]);
+  document.getElementById("translationLanguage")?.addEventListener("change", event => {
+    if (!window.electronBL) return;
+    const selected = (event.target as HTMLInputElement).value;
+    if (lastSyncedAppTranslation && selected === lastSyncedAppTranslation) {
+      void chrome.storage.local.set({
+        translationLanguageManualOverride: false,
+        translationLanguageSyncedFromApp: lastSyncedAppTranslation,
+      });
+    } else {
+      void chrome.storage.local.set({ translationLanguageManualOverride: true });
+    }
+  });
   mountDropdownField("uiLanguage", t("options_language_displayLanguage"), [
     { value: "auto", label: `${t("options_language_displayLanguageAuto")} (${chrome.i18n.getUILanguage()})` },
     ...SUPPORTED_LOCALES.map(locale => ({ value: locale.code, label: locale.nativeName })),
   ]);
-  document.getElementById("uiLanguage")?.addEventListener("change", () => {
+  document.getElementById("uiLanguage")?.addEventListener("change", async event => {
+    const selected = (event.target as HTMLInputElement).value;
     saveOptions();
+    if (window.electronBL?.setAppLanguage) {
+      try {
+        await window.electronBL.setAppLanguage(selected);
+      } catch (err) {
+        warnCore("Failed to sync app language:", err);
+      }
+    }
     location.hash = "language-content/display-language";
     location.reload();
   });
@@ -846,6 +870,15 @@ async function showRendererStatus() {
 const localeReady = new Promise<void>(resolve => {
   document.addEventListener("DOMContentLoaded", () => resolve(), { once: true });
 }).then(async () => {
+  if (window.electronBL?.getAppLanguage) {
+    try {
+      const payload = await window.electronBL.getAppLanguage();
+      lastSyncedAppTranslation = payload.translationLanguage;
+      await applyGlassyLanguagePayload(payload);
+    } catch (err) {
+      warnCore("Failed to read app language:", err);
+    }
+  }
   await loadLocaleOverride();
   initI18n();
 });
@@ -1925,7 +1958,13 @@ function initOffsetModal(): void {
 interface ElectronBL {
   getActiveTheme: () => Promise<string>;
   setActiveTheme: (name: string) => Promise<{ changed: boolean; theme?: string }>;
+  getAppLanguage?: () => Promise<SyncedLanguagePayload>;
+  setAppLanguage?: (blLocale: string) => Promise<{ changed: boolean; appLanguage?: string }>;
+  onAppLanguageChanged?: (callback: (payload: SyncedLanguagePayload) => void) => () => void;
 }
+
+let lastSyncedAppTranslation: string | null = null;
+let appLanguageListenerBound = false;
 
 declare global {
   interface Window {
@@ -1935,6 +1974,31 @@ declare global {
 
 async function initPearThemeSelector(): Promise<void> {
   if (!window.electronBL) return;
+
+  if (!appLanguageListenerBound && window.electronBL.onAppLanguageChanged) {
+    appLanguageListenerBound = true;
+    window.electronBL.onAppLanguageChanged(payload => {
+      void (async () => {
+        lastSyncedAppTranslation = payload.translationLanguage;
+        const currentUi = (document.getElementById("uiLanguage") as HTMLInputElement | null)?.value;
+        const changed = await applyGlassyLanguagePayload(payload);
+        if (!changed) return;
+        if (currentUi && currentUi !== payload.uiLanguage) {
+          location.reload();
+          return;
+        }
+        if (payload.translationLanguage) {
+          const items = await chrome.storage.local.get({
+            translationLanguageManualOverride: false,
+            translationLanguage: "en",
+          });
+          if (!items.translationLanguageManualOverride) {
+            setDropdownFieldValue("translationLanguage", items.translationLanguage as string);
+          }
+        }
+      })();
+    });
+  }
 
   const section = document.getElementById("pear-theme-section");
   if (!section || !document.querySelector('[data-dropdown="pearActiveTheme"]')) return;

@@ -1,5 +1,6 @@
 import { INITIALIZE_LOG } from "@constants";
 import { AppState } from "@core/appState";
+import { subscribeToGlassyLanguageEvents, syncGlassyLanguageFromPage } from "@core/appLanguageSync";
 import { injectI18nCssVars, loadLocaleOverride, subscribeToLocaleChanges } from "@core/i18n";
 import { purgeExpiredKeys, saveCacheInfo } from "@core/storage";
 import { prewarmAuthenticationToken } from "@modules/lyrics/providers/unified";
@@ -72,6 +73,8 @@ async function modify(
   if (isDisposed()) return;
   document.documentElement.toggleAttribute("data-lyrics-ytmusic", true);
   observeThemeSong();
+  await syncGlassyLanguageFromPage().catch(error => logError("Failed to sync app language:", error));
+  onCleanup(subscribeToGlassyLanguageEvents());
   await loadLocaleOverride();
   if (isDisposed()) return;
   injectI18nCssVars();
