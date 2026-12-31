@@ -282,6 +282,11 @@ html:not(.glassy-transparent-player) body #nav-bar-background.ytmusic-app-layout
     position: absolute;
     inset: 0;
     pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  &:not(.glassy-page-scrolled)::before,
+  &:not(.glassy-page-scrolled)::after {
+    opacity: 0;
   }
   &::before {
     backdrop-filter: blur(5px);
@@ -1627,88 +1632,57 @@ ytmusic-play-button-renderer[size="MUSIC_PLAY_BUTTON_SIZE_HUGE"] .content-wrappe
   transform: scale(1.2);
 }
 
-/* YTM A/B tests two player bars: ytmusic-miniplayer uses a 50px tabs offset,
-   while the legacy ytmusic-player-bar layout still needs 100px. */
-:root {
-    --nankill-tabs-top-offset: 50px;
-}
-
-:root[data-nankill-player-bar="legacy"] {
-    --nankill-tabs-top-offset: 100px;
-}
-
+/* The tabs in Library and in search are plain headings in line with the chips and covers, and scroll with the page */
 ytmusic-tabs#tabs {
-    /* Thu gọn và căn giữa (Giữ nguyên của bạn) */
-    width: 50% !important;  
-    margin: 10px auto 0 auto !important;      
-    top: calc(var(--menu-bar-height, 0px) + var(--nankill-tabs-top-offset, 50px)) !important;
-
-    /* Bo tròn và padding (Giữ nguyên) */
-    border-radius: 16px !important; 
-    padding-left: 30px;
-    padding-top: 10px;
-    padding-bottom: 10px;
-
-    /* --- PHẦN ĐỒNG BỘ MÀU (SYNC COLOR) --- */
-
-    /* 1. Đổi nền đen thành màu tối của bài hát (giảm độ đậm xuống 0.5 hoặc 0.6 cho trong trẻo) */
-    background-color: rgba(var(--ytmusic-album-color-dark), 0.5) !important; 
-
-    /* 2. Giữ nguyên hiệu ứng mờ */
-    backdrop-filter: blur(12px) !important; 
-    -webkit-backdrop-filter: blur(12px) !important; 
-
-    /* 3. Bóng đổ bốc lên màu bài hát (tăng độ nhòe từ 16px lên 24px để glow đẹp hơn) */
-    box-shadow: 0 8px 24px rgba(var(--ytmusic-album-color-dark), 0.6) !important; 
-
-    /* 4. (Khuyên dùng) Thêm một đường viền kính siêu mỏng để thanh tab trông sắc sảo hơn */
-    border: 1px solid rgba(255, 255, 255, 0.1) !important; 
-}
-
-/* Xóa nốt viền xám ở container bên trong (nếu có) */
-ytmusic-tabs#tabs .tab-container {
-    border-bottom: none !important; 
+    position: static !important;
+    width: var(--ytmusic-content-width) !important;
+    margin: 16px auto 0 !important;
+    padding: 0;
+    background: none !important;
+    backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 
 ytmusic-tabs#tabs .tab-container {
-    display: flex !important;           /* Đảm bảo hộp con sử dụng bố cục linh hoạt Flexbox */
-    justify-content: center !important; /* Đẩy tất cả các phần tử bên trong ra chính giữa */
-    width: 100% !important;             /* Bắt buộc hộp con giãn nạp đầy 70% chiều rộng của thanh tab tổng */
+    display: flex !important;
+    left: 0;
+    justify-content: flex-start !important;
+    gap: 24px;
+    width: 100% !important;
+    border-bottom: none !important;
 }
 
 /* Tắt thanh gạch chân chạy qua chạy lại mặc định của YouTube Music */
 ytmusic-tabs#tabs tp-yt-paper-tabs-selection-bar,
 ytmusic-tabs#tabs .selection-bar {
-    display: none !important; 
+    display: none !important;
 }
 
-/* Style cho Tab ĐANG ĐƯỢC CHỌN (Nổi bật) */
+ytmusic-tabs#tabs .tab.tab {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: none !important;
+    border-bottom: none !important;
+    font-family: YouTube Sans, Roboto, Arial, sans-serif;
+    font-size: 2.4rem;
+    font-weight: 700 !important;
+    line-height: 3.2rem;
+    text-transform: none;
+    text-shadow: none !important;
+    transition: color 0.3s ease !important;
+}
+
 ytmusic-tabs#tabs .tab.selected,
 ytmusic-tabs#tabs .tab[aria-selected="true"] {
-    border-bottom: none !important; /* Đảm bảo xóa sạch gạch chân */
-    background-color: rgba(255, 255, 255, 0.15) !important; /* Nền trắng hơi mờ nhẹ */
-    border-radius: 10px !important; /* Bo tròn các góc của tab */
-    color: #ffffff !important; /* Chữ trắng sáng */
-    font-weight: 700 !important; /* In đậm chữ */
-    text-shadow: 0 0 10px rgba(255, 255, 255, 0.4) !important; /* Chữ phát sáng nhẹ */
-    padding: 8px 20px !important; /* Tăng khoảng trống trong nút cho cân đối */
-    margin: 0 4px !important; /* Cách nhẹ hai tab ra với nhau */
-    transition: all 0.3s ease !important; /* Hiệu ứng chuyển đổi mượt mà */
+    color: #ffffff !important;
 }
 
-/* Style cho Tab BÌNH THƯỜNG (Chưa được chọn) */
 ytmusic-tabs#tabs .tab:not(.selected) {
-    color: rgba(255, 255, 255, 0.5) !important; /* Chữ mờ đi để nhường sân khấu cho tab đang chọn */
-    font-weight: 500 !important;
-    padding: 8px 20px !important;
-    margin: 0 4px !important;
-    transition: all 0.3s ease !important;
+    color: rgba(255, 255, 255, 0.5) !important;
 }
 
-/* Hiệu ứng khi lướt chuột qua Tab bình thường */
 ytmusic-tabs#tabs .tab:not(.selected):hover {
-    background-color: rgba(255, 255, 255, 0.08) !important; /* Sáng nhẹ lên khi di chuột */
-    border-radius: 10px !important;
     color: #ffffff !important;
 }
 
@@ -3303,60 +3277,6 @@ function setupFullscreenMiniPlayerBlocker() {
   }
 }
 
-let nankillPlayerBarVersionInstalled = false;
-
-// Keep this contract in sync with fix.js findBar(): the new bar wins when both exist.
-function getNankillPlayerBarVersion() {
-  if (document.querySelector('ytmusic-miniplayer')) {
-    return 'miniplayer';
-  }
-  if (document.querySelector('ytmusic-player-bar')) {
-    return 'legacy';
-  }
-  return 'unknown';
-}
-
-function syncNankillPlayerBarVersion() {
-  const root = document.documentElement;
-  if (!root) {
-    return false;
-  }
-
-  const version = getNankillPlayerBarVersion();
-  if (version === 'legacy') {
-    root.setAttribute('data-nankill-player-bar', 'legacy');
-  } else {
-    root.removeAttribute('data-nankill-player-bar');
-  }
-
-  return version !== 'unknown';
-}
-
-function setupNankillPlayerBarVersion() {
-  if (nankillPlayerBarVersionInstalled) {
-    return;
-  }
-
-  nankillPlayerBarVersionInstalled = true;
-
-  // The legacy bar is normally present before playback. The new bar only shows up
-  // once playback starts, and the 50px default already covers that state.
-  let attempts = 0;
-  const sync = () => {
-    if (syncNankillPlayerBarVersion()) {
-      return;
-    }
-    if (attempts++ < 4) {
-      setTimeout(sync, 500);
-    }
-  };
-
-  sync();
-  window.addEventListener('DOMContentLoaded', syncNankillPlayerBarVersion);
-  window.addEventListener('load', syncNankillPlayerBarVersion);
-  document.addEventListener('yt-navigate-finish', syncNankillPlayerBarVersion);
-}
-
 const NANKILL_BLYRICS_SOURCE_LINK_ID = 'betterLyricsFooterLink';
 
 function getSourceLinkInContainer(container) {
@@ -4374,6 +4294,62 @@ function setupPastLineMarker() {
   });
 }
 
+let navBarScrollBlurInstalled = false;
+let navBarScrollBlurActive = false;
+let navBarScrollBlurEl = null;
+
+function getNavBarPageScrollTop() {
+  const layout = document.getElementById('layout');
+  if (layout) {
+    if (layout.hasAttribute('is-contained-content-layout-enabled')) {
+      const content = layout.querySelector(':scope > #content');
+      if (content && content.scrollTop > 0) return content.scrollTop;
+    }
+    if (layout.scrollTop > 0) return layout.scrollTop;
+  }
+  return document.scrollingElement?.scrollTop || window.scrollY || 0;
+}
+
+function syncNavBarScrollBlur() {
+  const scrolled = getNavBarPageScrollTop() > 0;
+  if (navBarScrollBlurEl?.isConnected && scrolled === navBarScrollBlurActive) {
+    return;
+  }
+  if (!navBarScrollBlurEl?.isConnected) {
+    navBarScrollBlurEl = document.getElementById('nav-bar-background');
+    if (!navBarScrollBlurEl) return;
+  }
+  navBarScrollBlurActive = scrolled;
+  navBarScrollBlurEl.classList.toggle('glassy-page-scrolled', scrolled);
+}
+
+function setupNavBarScrollBlur() {
+  if (navBarScrollBlurInstalled) {
+    syncNavBarScrollBlur();
+    return;
+  }
+  navBarScrollBlurInstalled = true;
+
+  const onScroll = (event) => {
+    const target = event.target;
+    if (
+      target !== document &&
+      target !== window &&
+      target !== document.documentElement &&
+      target?.id !== 'layout' &&
+      !(target?.id === 'content' && target.parentElement?.id === 'layout')
+    ) {
+      return;
+    }
+    syncNavBarScrollBlur();
+  };
+
+  document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  window.addEventListener('scroll', syncNavBarScrollBlur, { passive: true });
+  document.addEventListener('yt-navigate-finish', syncNavBarScrollBlur);
+  syncNavBarScrollBlur();
+}
+
 // Chèn ngay lập tức
 injectStyles();
 dockBetterLyricsFooterToTabs();
@@ -4381,7 +4357,7 @@ setupFooterDockingObserver();
 setupNoSyncDomObserver();
 setupFullscreenCursorObserver();
 setupFullscreenMiniPlayerBlocker();
-setupNankillPlayerBarVersion();
+setupNavBarScrollBlur();
 setupSearchGlassState();
 setupPastLineMarker();
 
@@ -4393,7 +4369,7 @@ window.addEventListener('DOMContentLoaded', () => {
   setupNoSyncDomObserver();
   setupFullscreenCursorObserver();
   setupFullscreenMiniPlayerBlocker();
-  setupNankillPlayerBarVersion();
+  setupNavBarScrollBlur();
   setupSearchGlassState();
   setupPastLineMarker();
 });
@@ -4405,7 +4381,7 @@ window.addEventListener('load', () => {
   setupNoSyncDomObserver();
   setupFullscreenCursorObserver();
   setupFullscreenMiniPlayerBlocker();
-  setupNankillPlayerBarVersion();
+  setupNavBarScrollBlur();
   setupSearchGlassState();
   setupPastLineMarker();
 });
