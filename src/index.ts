@@ -55,9 +55,6 @@ import {
 } from "@modules/ui/pictureInPicture/browserController";
 import { subscribeToCustomStyles, watchAlbumFallback } from "@modules/ui/styleInjector";
 import { disposeThemeTransitions } from "@modules/ui/themeTransitions";
-import { watchAnimatedArtwork } from "@modules/ui/animatedArtwork";
-import { watchPlayerBackground } from "@modules/ui/playerBackground";
-import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
 import { logCore, logError } from "@core/logger";
 import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityBridge";
 
@@ -130,8 +127,6 @@ async function modify(
  * Entry point for the BetterLyrics extension.
  */
 function init(): () => void {
-  const stopArtwork = watchAnimatedArtwork();
-  const stopBackground = watchPlayerBackground(() => loadLyricsRenderer());
   const stopAlbumFallback = watchAlbumFallback();
   const cleanupVideoQualitySettings = startVideoQualitySettingsBridge();
   const cleanupPerformanceSettings = initPerformanceSettingsListener();
@@ -179,8 +174,6 @@ function init(): () => void {
     disposeKaraoke();
     disposeThemeSongObserver();
     disposeThemeTransitions();
-    stopArtwork();
-    stopBackground();
     stopAlbumFallback();
   };
 }

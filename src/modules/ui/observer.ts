@@ -46,6 +46,7 @@ import {
   isPlayerPageOpen,
   openPlayerPageForFullscreen,
 } from "@modules/ui/navigation";
+import { isSongChangeReset } from "@modules/ui/lyricsHostState";
 import { getResumeScrollElement } from "@modules/ui/resumeScrollButton";
 import { readRendererMode } from "@modules/ui/rendererMode";
 import { isLyricsWantedOffTab } from "@modules/ui/secondaryViews";
@@ -513,6 +514,8 @@ export function initializeLyrics(): void {
     if (currentVideoId !== AppState.lastVideoId || currentVideoDetails !== AppState.lastVideoDetails) {
       AppState.areLyricsTicking = false;
       syncAnimationFrameLoop();
+      // Metadata can lag the actual song change. Stop the old providers immediately.
+      if (currentVideoId !== AppState.lastVideoId) AppState.lyricAbortController?.abort("Player changed songs");
       AppState.lastVideoId = currentVideoId;
       AppState.lastVideoDetails = currentVideoDetails;
       resetThumbnailState();
@@ -650,16 +653,13 @@ export function initializeLyrics(): void {
  * Handles scroll events on the tab renderer.
  * Manages autoscroll pause/resume functionality.
  */
-export function scrollEventHandler(): void {
+export function scrollEventHandler(this: HTMLElement): void {
   updateDockFrost();
   const tabSelector = AppState.lyricData?.tabSelector;
   if (!tabSelector || tabSelector.getAttribute("aria-selected") !== "true" || !AppState.areLyricsTicking) {
     return;
   }
-  // YouTube Music scrolls the panel to the top on a song change, before the player snapshot that
-  // stops the old lyrics ticking arrives. The URL has the new song by then.
-  const urlVideoId = new URLSearchParams(window.location.search).get("v");
-  if (urlVideoId !== null && urlVideoId !== AppState.lastVideoId) return;
+  if (isSongChangeReset(this.scrollTop, window.location.search, AppState.lastVideoId)) return;
 
   mainView.noteUserScroll();
 }

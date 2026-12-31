@@ -1,4 +1,3 @@
-import "@/options/lyricFontCache";
 /**
  * Handles runtime messages from extension components.
  * Processes style updates for YouTube Music tabs and settings updates.

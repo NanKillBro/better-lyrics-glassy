@@ -57,7 +57,6 @@ interface AppStateType {
   translationDisabledLanguages: string[];
   translationLanguage: string;
   isPassiveScrollEnabled: boolean;
-  currentInjectionId: number;
   lyricOffset: number;
   globalLyricOffset: number;
   richsyncOffsetTrim: number;
@@ -117,7 +116,6 @@ export const AppState: AppStateType = {
   translationDisabledLanguages: [],
   translationLanguage: "en",
   isPassiveScrollEnabled: true,
-  currentInjectionId: 0,
   lyricOffset: 0,
   globalLyricOffset: 0,
   richsyncOffsetTrim: 0,
@@ -177,16 +175,11 @@ export function handleModifications(detail: PlayerDetails): void {
     AppState.availableUnisonLyricsId = null;
   }
 
-  if (AppState.lyricInjectionPromise) {
-    AppState.lyricAbortController?.abort("New song is being loaded");
-    // flushLoader(); // Flush loader immediately when aborting
-    // Don't wait for old promise - start new song immediately
-    // Old promise will complete eventually and its finally block will handle cleanup
-  }
-
-  AppState.currentInjectionId++;
-  AppState.lyricAbortController = new AbortController();
-  AppState.lyricInjectionPromise = createLyrics(detail, AppState.lyricAbortController.signal).catch(err => {
+  AppState.lyricAbortController?.abort("New song is being loaded");
+  const controller = new AbortController();
+  AppState.lyricAbortController = controller;
+  AppState.lyricInjectionPromise = createLyrics(detail, controller.signal).catch(err => {
+    if (controller.signal.aborted) return;
     logError(err);
     AppState.areLyricsLoaded = false;
     AppState.lyricInjectionFailed = true;

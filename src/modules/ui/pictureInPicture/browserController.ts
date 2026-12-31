@@ -7,7 +7,6 @@ import { getArtworkMetadata } from "@modules/lyrics/requestSniffer/requestSniffe
 import { getPrefetchedNextSong } from "@modules/ui/observer";
 import { requestAnimationLoopSync } from "@modules/ui/idleTickSuspension";
 import { resumeAllAutoscroll } from "@modules/ui/lyricsRenderer";
-import { rendererWasmDataUrl } from "@modules/ui/rendererWasm";
 import { isThemeFont, requestLyricFont } from "@modules/ui/lyricFont";
 import { invalidateViewVisibilityCache } from "@modules/ui/visibilityCache";
 import { getPictureInPictureCapability } from "@modules/ui/pictureInPicture/capability";
@@ -212,12 +211,7 @@ function createPageWorldDelegate(): PictureInPictureToggle {
 // loaded. `modify()` calls this again once it has; the `ready` handshake only bootstraps the toggle.
 export function publishPictureInPictureResources(): void {
   if (!delegatesToPageWorld) return;
-  getStorage(PIP_SETTING_DEFAULTS, async items => {
-    const rendererWasm = await rendererWasmDataUrl().catch(error => {
-      logError("Failed to load Picture-in-Picture renderer", error);
-      return null;
-    });
-    if (!rendererWasm) return;
+  getStorage(PIP_SETTING_DEFAULTS, items => {
     sendInit({
       strings: Object.fromEntries(
         PIP_STRING_KEYS.map(key => [key, key === "picture_in_picture_adUpNext" ? t(key, AD_UP_NEXT_SLOT) : t(key)])
@@ -234,7 +228,7 @@ export function publishPictureInPictureResources(): void {
       karaokeEnabled: items.isKaraokeEnabled === true,
       windowLayout: String(items.pipWindowLayout),
       logsEnabled: items.isLogsEnabled !== false,
-      rendererWasm,
+      rendererWasm: "",
     });
   });
 }

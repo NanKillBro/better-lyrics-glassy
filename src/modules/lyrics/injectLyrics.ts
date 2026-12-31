@@ -85,6 +85,9 @@ export type SyncType = "richsync" | "synced" | "none";
  * built them.
  */
 export interface LyricsData {
+  videoId: string;
+  songKey: string;
+  revision: number;
   syncType: SyncType;
   isMusicVideoSynced: boolean;
   tabSelector: HTMLElement;
@@ -109,16 +112,11 @@ export interface LyricsData {
  * @param data.language - Language code for the lyrics
  * @param data.lyrics - Array of lyric lines
  */
-/**
- * @param replacing - Swaps these lyrics into the view already showing this song instead of clearing
- *   it first, so a renderer that swaps in place keeps the lines that did not change.
- */
 export function processLyrics(
   doc: Document,
   data: LyricSourceResultWithMeta,
   keepLoaderVisible = false,
-  signal?: AbortSignal,
-  replacing = false
+  signal?: AbortSignal
 ): void {
   const lyrics = data.lyrics;
   if (!lyrics || lyrics.length === 0) {
@@ -132,14 +130,10 @@ export function processLyrics(
     ytMusicLyrics.classList.add("blyrics-hidden");
   }
 
-  // The previous song's container, not the one this injection builds: injectLyrics creates that
-  // one later. cleanup() drops both this reference and the element together, so a null here means
-  // there is nothing on screen to clear.
+  const replacing = AppState.lyricData?.songKey === data.songKey && !!mainView.container?.isConnected;
   if (!replacing && !mainView.clearOnScreenLyrics()) {
     logCore(LYRICS_TAB_NOT_DISABLED_LOG);
   }
-  // Translations still in flight for the lyrics being replaced must not land on these.
-  if (replacing) AppState.currentInjectionId++;
 
   injectLyrics(doc, data, keepLoaderVisible, signal, replacing);
 }
@@ -158,6 +152,7 @@ export function processLyrics(
  */
 /** Names the lyrics on screen in the logs, so a later swap can say what it replaced. */
 let shownLyricsLabel: string | null = null;
+let nextRevision = 0;
 
 function lyricsLabel(data: LyricSourceResultWithMeta): string {
   return data.providerKey ? `${data.source} [${data.providerKey}]` : String(data.source);
@@ -170,8 +165,9 @@ function injectLyrics(
   signal?: AbortSignal,
   replacing = false
 ): void {
-  const injectionId = AppState.currentInjectionId;
-  const isStale = () => AppState.currentInjectionId !== injectionId;
+  // Provisional and upgraded lyrics can share one request and reuse the same line elements.
+  const revision = ++nextRevision;
+  const isStale = () => signal?.aborted || AppState.lyricData?.revision !== revision;
 
   const lyrics = data.lyrics!;
   const scripts = createScriptClassifier(lyrics.map(item => item.words));
@@ -203,7 +199,7 @@ function injectLyrics(
     language: data.language,
     songwriters: data.songwriters,
     // Lyrics for the song on screen swap into its view, so an upgrade keeps the lines that match.
-    songKey: data.videoId,
+    songKey: data.songKey,
   });
 
   const syncType: SyncType = mainView.syncType;
@@ -227,6 +223,9 @@ function injectLyrics(
   const tabSelector = document.getElementsByClassName(TAB_HEADER_CLASS)[1] as HTMLElement;
 
   const lyricsData: LyricsData = {
+    videoId: data.playbackVideoId,
+    songKey: data.songKey,
+    revision,
     syncType: syncType,
     language: data.language,
     isMusicVideoSynced: data.musicVideoSynced === true,
@@ -268,7 +267,7 @@ function injectLyrics(
   tickMainView();
   if (!keepLoaderVisible) {
     scheduleLoaderFlush(() => {
-      if (!isStale() && !signal?.aborted) flushLoader(allZero && !noLyrics);
+      if (!isStale()) flushLoader(allZero && !noLyrics);
     }, signal);
   }
   if (allZero) {

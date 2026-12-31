@@ -664,6 +664,8 @@ function attach(): void {
   lastLyrics = payload.lyrics
     ? ({
         ...payload,
+        songKey: AppState.lyricData?.songKey,
+        revision: AppState.lyricData?.revision ?? null,
         syncType: AppState.lyricData?.syncType ?? "none",
         title: AppState.lyricData?.song ?? "",
         artist: AppState.lyricData?.artist ?? "",

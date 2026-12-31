@@ -33,6 +33,13 @@
     width: var(--blyrics-fullscreen-panel-size);
   }
 
+  /* The controls copy the video width in pixels. Let the panel shrink after a resize
+     so the old width cannot push the lyrics and Resume autoscroll offscreen. */
+  ytmusic-player-page:not([is-mweb-modernization-enabled])[player-fullscreened]:not([blyrics-dfs], [blyrics-karaoke])[blyrics-video-mode]
+  #main-panel {
+    min-width: 0;
+  }
+
   ytmusic-player-page:not([is-mweb-modernization-enabled])[player-fullscreened]:not([blyrics-dfs], [blyrics-karaoke])[blyrics-video-mode]
   #side-panel {
     width: var(--blyrics-fullscreen-video-panel-size);

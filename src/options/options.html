@@ -157,18 +157,6 @@
 								<span class="ui-row__label" id="albumArt-label">__MSG_options_display_albumArt__</span>
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="albumArt" aria-labelledby="albumArt-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
 							</div>
-							<div class="ui-row">
-								<span class="ui-row__label" id="isAnimatedAlbumArtEnabled-label"><span>__MSG_options_display_animatedAlbumArt__<span class="ui-row__sub">__MSG_options_display_animatedAlbumArtHint__</span></span></span>
-								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isAnimatedAlbumArtEnabled" aria-labelledby="isAnimatedAlbumArtEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
-							</div>
-							<div class="ui-row">
-								<span class="ui-row__label" id="isGpuBackgroundEnabled-label">__MSG_options_display_gpuBackground__</span>
-								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isGpuBackgroundEnabled" aria-labelledby="isGpuBackgroundEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
-							</div>
-							<div class="ui-row">
-								<span class="ui-row__label" id="isGpuBackgroundHdrEnabled-label">__MSG_options_display_gpuBackgroundHdr__</span>
-								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isGpuBackgroundHdrEnabled" aria-labelledby="isGpuBackgroundHdrEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
-							</div>
 						</div>
 						<div class="ui-panel" data-panel="fullscreen">
 							<div class="ui-row" style="display: none">
@@ -262,10 +250,6 @@
 							<div class="ui-row">
 								<span class="ui-row__label" id="isFastPipArtworkEnabled-label">Fast PiP artwork loading<span class="setting-help" tabindex="0" data-tooltip="Preloads PiP artwork and resolves covers immediately from player and DOM thumbnails with a 2000ms stale grace instead of waiting up to 5s on queue metadata. May swap artwork once late metadata arrives. On by default." aria-label="Preloads PiP artwork and resolves covers immediately from player and DOM thumbnails with a 2000ms stale grace instead of waiting up to 5s on queue metadata. May swap artwork once late metadata arrives. On by default.">?</span></span>
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isFastPipArtworkEnabled" aria-labelledby="isFastPipArtworkEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
-							</div>
-							<div class="ui-row">
-								<span class="ui-row__label" id="isWebglLyricsEnabled-label">GPU lyrics (WebGPU / WebGL2, beta)<span class="setting-help" tabindex="0" data-tooltip="Switches to @braccato/core 2.0 Rust/wgpu rendering (WebGPU primary with automatic WebGL2 fallback) and Rics @lyrics themes. Off by default, keeping braccato-core-glassy DOM rendering with GlassyFlow, Active Reveal, ambient glow, and per-syllable wobble." aria-label="Switches to @braccato/core 2.0 Rust/wgpu rendering (WebGPU primary with automatic WebGL2 fallback) and Rics @lyrics themes. Off by default, keeping braccato-core-glassy DOM rendering with GlassyFlow, Active Reveal, ambient glow, and per-syllable wobble.">?</span></span>
-								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isWebglLyricsEnabled" aria-labelledby="isWebglLyricsEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
 							</div>
 							<div class="ui-row">
 								<span class="ui-row__label" id="isOptimizedVideoQualityEnabled-label">Optimize video quality watcher<span class="setting-help" tabindex="0" data-tooltip="Caches player and ad container references and skips redundant 1s DOM polling once hooked while preserving navigation and loadedmetadata checks. On by default." aria-label="Caches player and ad container references and skips redundant 1s DOM polling once hooked while preserving navigation and loadedmetadata checks. On by default.">?</span></span>

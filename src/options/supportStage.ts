@@ -1,7 +1,5 @@
 import type { Lyric } from "@braccato/core";
-import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
 import { createLyricsView } from "@modules/ui/lyricsRenderer";
-import { observeRendererModeChange, readRendererMode } from "@modules/ui/rendererMode";
 import { syncOptionsRendererModeStyles } from "@/options/rendererModeControls";
 import { versionedStylesheetUrl } from "@core/extensionStylesheet";
 import { onReducedMotionChange, prefersReducedMotion } from "@/ui/motion";
@@ -54,9 +52,7 @@ function linkRendererStylesheets(): void {
 
 export async function createSupportStage(mount: HTMLElement): Promise<SupportStage> {
   linkRendererStylesheets();
-  let renderedWebgl = readRendererMode(document);
-  syncOptionsRendererModeStyles({ isWebglLyricsEnabled: renderedWebgl });
-  if (renderedWebgl) await loadLyricsRenderer();
+  syncOptionsRendererModeStyles({ isWebglLyricsEnabled: false });
   const renderer = createLyricsView({ document, window, host: { getScrollElement: () => mount } });
   const { lyrics, loopMs } = timedLines();
   renderer.applyProgram({
@@ -71,19 +67,6 @@ export async function createSupportStage(mount: HTMLElement): Promise<SupportSta
     ],
   });
   renderer.setLyrics(lyrics, { mount });
-
-  const syncRendererMode = (): void => {
-    const nextWebgl = readRendererMode(document);
-    if (nextWebgl === renderedWebgl) return;
-    renderedWebgl = nextWebgl;
-    if (nextWebgl) {
-      void loadLyricsRenderer().then(() => renderer.setLyrics(lyrics, { mount }));
-      return;
-    }
-    renderer.setLyrics(lyrics, { mount });
-  };
-
-  observeRendererModeChange(document, syncRendererMode);
 
   let frame = 0;
   let elapsedMs = 0;
@@ -119,7 +102,6 @@ export async function createSupportStage(mount: HTMLElement): Promise<SupportSta
 
   return {
     play() {
-      syncRendererMode();
       visible = true;
       start();
     },

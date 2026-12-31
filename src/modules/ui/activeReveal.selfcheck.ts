@@ -89,7 +89,7 @@ const {
 const { WEBGL_LYRICS_ATTR } = await import("@modules/ui/rendererMode");
 const { SharpenMarker } = await import("@modules/ui/fullscreenWindow/sharpenMarker");
 
-// 1. Default enabled + feature gate respects WebGL2 Legacy-only boundary
+// 1. Default enabled + legacy-only engine ignores stale WebGL attribute
 {
   assert.equal(AUTO_HIDE_INSTRUMENTAL_BG_DEFAULTS.isAutoHideInstrumentalBackgroundEnabled, true);
   const root = window.document.documentElement;
@@ -101,7 +101,7 @@ const { SharpenMarker } = await import("@modules/ui/fullscreenWindow/sharpenMark
   assert.equal(isAutoHideInstrumentalBgEnabled(window.document), true);
 
   root.setAttribute(WEBGL_LYRICS_ATTR, "");
-  assert.equal(isAutoHideInstrumentalBgEnabled(window.document), false);
+  assert.equal(isAutoHideInstrumentalBgEnabled(window.document), true);
 
   root.removeAttribute(WEBGL_LYRICS_ATTR);
 }

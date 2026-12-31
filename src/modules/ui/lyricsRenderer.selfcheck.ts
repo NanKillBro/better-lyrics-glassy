@@ -177,7 +177,7 @@ function makeFakeElement(
   assert.deepEqual(lines[0].parts[3].wobbleElements, [bidiGroup], "bidi-sensitive group kept");
 }
 
-// 5. Renderer mode & dual themeSettings registry sync
+// 5. Legacy-only mode always reads false even if stale WebGL attr is present
 {
   const legacyDoc = { documentElement: { hasAttribute: () => false } } as unknown as Document;
   const webglDoc = {
@@ -185,7 +185,7 @@ function makeFakeElement(
   } as unknown as Document;
 
   assert.equal(readRendererMode(legacyDoc), false);
-  assert.equal(readRendererMode(webglDoc), true);
+  assert.equal(readRendererMode(webglDoc), false);
 
   registerThemeSetting("blyrics-selfcheck-flag", false, true);
   setLegacyThemeSettings(parseLegacyThemeConfig("/* blyrics-selfcheck-flag = true; */"));

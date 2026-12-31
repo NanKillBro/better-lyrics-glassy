@@ -16,7 +16,6 @@ import { refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import { observeRendererCompatibility } from "@modules/ui/lyricsRenderer";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { configureAlbumColors, disposeAlbumColors } from "@modules/ui/mediaColors";
-import { applyBackgroundTheme } from "@modules/ui/playerBackground";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
 import { applyThemeTransitions } from "@modules/ui/themeTransitions";
 
@@ -79,7 +78,6 @@ export function watchAlbumFallback() {
 }
 
 function applyCustomStyles(source: PlaybackTheme): void {
-  applyBackgroundTheme(source);
   const theme = {
     ...source,
     albumColors: albumColorsFor(source),

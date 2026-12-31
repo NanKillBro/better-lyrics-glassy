@@ -94,6 +94,7 @@ function publishKaraokeLyrics(): void {
   if (rebuilt) {
     stage.build({
       lyrics: view.lyrics,
+      songKey: lyricData.songKey,
       language: view.language,
       songwriters: view.songwriters,
       contributors: view.contributors,

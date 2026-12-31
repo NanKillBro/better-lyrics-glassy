@@ -29,8 +29,8 @@ const LEGACY_ANCHOR_SELECTORS = ['link[id="blyrics-style-css/blyrics"]', 'link[h
 /**
  * Returns whether WebGL2 (`@braccato/core@2.0.0-beta.4`) rendering is active on `doc`.
  */
-export function readRendererMode(doc: Document | null | undefined): boolean {
-  return doc?.documentElement?.hasAttribute?.(WEBGL_LYRICS_ATTR) === true;
+export function readRendererMode(_doc: Document | null | undefined): boolean {
+  return false;
 }
 
 /**
@@ -135,15 +135,15 @@ function syncLegacyStylesheet(
 
 function syncStylesheetInternal(
   doc: Document,
-  webgl: boolean,
+  _webgl: boolean,
   legacyHref: string | null,
   options?: RendererModeSyncOptions
 ): { changed: boolean; settled?: Promise<void> } {
-  const prevWebgl = readRendererMode(doc);
-  doc.documentElement?.toggleAttribute?.(WEBGL_LYRICS_ATTR, webgl);
-  const legacy = syncLegacyStylesheet(doc, !webgl, legacyHref, options);
+  const hadAttr = doc.documentElement?.hasAttribute?.(WEBGL_LYRICS_ATTR) === true;
+  if (hadAttr) doc.documentElement?.removeAttribute?.(WEBGL_LYRICS_ATTR);
+  const legacy = syncLegacyStylesheet(doc, true, legacyHref, options);
   return {
-    changed: prevWebgl !== webgl || legacy.changed,
+    changed: hadAttr || legacy.changed,
     settled: legacy.settled,
   };
 }
