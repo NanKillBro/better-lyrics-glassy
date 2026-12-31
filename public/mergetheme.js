@@ -2450,7 +2450,9 @@ html:not(.glassy-transparent-player) ytmusic-player-queue ytmusic-player-queue-i
 }
 
 /* 4. Trạng thái đang phát (Playing/Selected): Khối nổi 3D, Gradient & Glow */
-ytmusic-player-queue ytmusic-player-queue-item[selected=""] {
+/* Match YTM's own active-row selector (play-button-state) rather than [selected=""],
+   since YTM leaves counterpartRenderer.selected stale on previous Song/Video wrapper items. */
+ytmusic-player-queue ytmusic-player-queue-item:is([play-button-state="loading"], [play-button-state="paused"], [play-button-state="playing"]) {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.1)) !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4) !important;
@@ -2460,11 +2462,11 @@ ytmusic-player-queue ytmusic-player-queue-item[selected=""] {
   z-index: 4 !important;
 }
 
-html:not(.glassy-transparent-player) ytmusic-player-queue ytmusic-player-queue-item[selected=""] {
+html:not(.glassy-transparent-player) ytmusic-player-queue ytmusic-player-queue-item:is([play-button-state="loading"], [play-button-state="paused"], [play-button-state="playing"]) {
   backdrop-filter: saturate(120%) !important;
 }
 
-ytmusic-player-queue ytmusic-player-queue-item[selected=""]:hover {
+ytmusic-player-queue ytmusic-player-queue-item:is([play-button-state="loading"], [play-button-state="paused"], [play-button-state="playing"]):hover {
   transform: translateY(-2px) scale(1.03) !important;
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05)) !important;
 }
@@ -2499,7 +2501,7 @@ ytmusic-player-queue-item .byline {
 ytmusic-player-queue-item:hover .byline {
   color: rgba(255, 255, 255, 0.7) !important;
 }
-ytmusic-player-queue-item[selected=""] .byline {
+ytmusic-player-queue-item:is([play-button-state="loading"], [play-button-state="paused"], [play-button-state="playing"]) .byline {
   color: rgba(255, 255, 255, 0.85) !important;
 }
 
