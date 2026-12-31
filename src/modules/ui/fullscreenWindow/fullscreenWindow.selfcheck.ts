@@ -216,6 +216,7 @@ function makeLine(
   const payloadA: FullscreenLyricsPayload = {
     lyrics: [baseLine],
     noLyrics: false,
+    revision: 1,
     syncType: "richsync",
     language: "en",
     songwriters: ["Writer A"],

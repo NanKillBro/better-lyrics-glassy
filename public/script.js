@@ -8,7 +8,8 @@ const primaryVideo = item =>
   item?.playlistPanelVideoRenderer ??
   item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer;
 
-function playerDuration(player, response) {
+function playerDuration(player) {
+  const response = typeof player.getPlayerResponse === "function" ? player.getPlayerResponse() : null;
   const metadata = Number(response?.videoDetails?.lengthSeconds);
   if (Number.isFinite(metadata) && metadata > 0) return metadata;
 
@@ -90,6 +91,7 @@ export default function initializePlayerBridge() {
   ];
 
   let snapshotInterval;
+  let announcedVideoId;
   let cachedContentRect = null;
   let playerResizeObserver = null;
   let observedPlayer = null;
@@ -115,10 +117,11 @@ export default function initializePlayerBridge() {
 
     try {
       const { video_id, title, author } = player.getVideoData();
-      const playerResponse = typeof player.getPlayerResponse === "function" ? player.getPlayerResponse() : null;
-      const duration = playerDuration(player, playerResponse);
+      if (!video_id) return;
+      const changed = video_id !== announcedVideoId;
+      announcedVideoId = video_id;
+      const duration = playerDuration(player);
       if (
-        !video_id ||
         typeof title !== "string" ||
         !title.trim() ||
         typeof author !== "string" ||
@@ -126,25 +129,20 @@ export default function initializePlayerBridge() {
         !Number.isFinite(duration) ||
         duration <= 0
       ) {
+        // Let the player finish changing the queue before handing a prefetched song to the view.
+        if (changed) {
+          setTimeout(() => {
+            if (player === observedPlayer && player.isConnected && player.getVideoData()?.video_id === video_id) {
+              document.dispatchEvent(new CustomEvent("blyrics-player-video-id", { detail: video_id }));
+            }
+          }, 0);
+        }
         return;
       }
 
       if (!cachedContentRect && typeof player.getVideoContentRect === "function") {
         cachedContentRect = player.getVideoContentRect();
       }
-
-      const videoDetails = playerResponse?.videoDetails;
-      const playerThumbnails = videoDetails?.videoId === video_id ? videoDetails?.thumbnail?.thumbnails : null;
-      const bestThumb = Array.isArray(playerThumbnails) ? playerThumbnails[playerThumbnails.length - 1] : null;
-      const thumbnail =
-        typeof bestThumb?.url === "string" && bestThumb.url
-          ? {
-              url: bestThumb.url,
-              isSquare:
-                (Number(bestThumb.width) > 0 && Number(bestThumb.height) > 0 && bestThumb.width === bestThumb.height) ||
-                /w(\d+)-h\1\b/.test(bestThumb.url),
-            }
-          : undefined;
 
       const { isPlaying, isBuffering, isSeeking, isUiSeeking } = player.getPlayerStateObject();
       const currentTime = player.getCurrentTime();
@@ -164,7 +162,6 @@ export default function initializePlayerBridge() {
             playing: isPlaying && !isBuffering && !isSeeking && !isUiSeeking,
             playbackRate: observedVideoElement?.playbackRate ?? 1,
             contentRect: cachedContentRect ?? { width: 0, height: 0 },
-            ...(thumbnail ? { thumbnail } : {}),
           },
         })
       );
@@ -173,9 +170,11 @@ export default function initializePlayerBridge() {
     }
   };
 
-  const handleVideoStateChange = () => {
+  const handleVideoStateChange = event => {
     updateVideoAspectRatioVar(observedVideoElement);
     publishPlayerSnapshot();
+    // The player advances its queue in a task after the ended event.
+    if (event.type === "ended") requestAnimationFrame(publishPlayerSnapshot);
   };
 
   const detachVideoListeners = () => {
@@ -248,9 +247,6 @@ export default function initializePlayerBridge() {
     else if (observedPlayer) detachPlayer();
     updateVideoAspectRatioVar(observedVideoElement);
 
-    // Intentionally unconditional. If the initial document_end snapshot races
-    // isolated-world initialization, the next 1 Hz snapshot still initializes
-    // lyrics instead of being suppressed as a duplicate.
     publishPlayerSnapshot();
   };
 
@@ -266,9 +262,12 @@ export default function initializePlayerBridge() {
   };
   const pip = new MutationObserver(syncSnapshotTimer);
   pip.observe(document.documentElement, { attributeFilter: ["blyrics-pip-visible"] });
+  // The isolated world requests a snapshot on startup and when the lyrics tab reopens.
+  document.addEventListener("blyrics-request-player-time", checkPlayerAndPublish);
   document.addEventListener("visibilitychange", syncSnapshotTimer);
   const stopPlayerBridge = () => {
     pip.disconnect();
+    document.removeEventListener("blyrics-request-player-time", checkPlayerAndPublish);
     document.removeEventListener("visibilitychange", syncSnapshotTimer);
     clearInterval(snapshotInterval);
     detachPlayer();

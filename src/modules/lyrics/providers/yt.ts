@@ -7,7 +7,12 @@ export type YTLyricSourceResult = LyricSourceResult & {
 };
 
 export default async function ytLyrics(providerParameters: ProviderParameters): Promise<void> {
-  let lyricsObj = await getRequestSnifferLyrics(providerParameters.videoId);
+  const lyricsObj = await getRequestSnifferLyrics(
+    providerParameters.videoId,
+    undefined,
+    providerParameters.signal,
+    providerParameters.whenPlaying
+  );
   if (lyricsObj.hasLyrics) {
     let lyricsText = lyricsObj.lyrics!;
     let sourceText = lyricsObj.sourceText!.substring(8) + " (via YT)";

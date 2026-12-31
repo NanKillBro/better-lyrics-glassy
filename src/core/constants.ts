@@ -15,8 +15,15 @@ export {
 export const TAB_HEADER_CLASS = "tab-header style-scope ytmusic-player-page" as const;
 export const FULLSCREEN_IDLE_MS = 3000;
 export const DOCK_CLASS = "blyrics-dock" as const;
-export const DOCK_DEFAULT_POSITION = "bottom-center" as const;
-export const DOCK_CONTROL_ORDER_DEFAULT = ["source", "translate", "romanize", "offset", "refresh", "pictureInPicture"] as const;
+export const DOCK_DEFAULT_POSITION = "bottom-right" as const;
+export const DOCK_CONTROL_ORDER_DEFAULT = [
+  "source",
+  "translate",
+  "romanize",
+  "offset",
+  "refresh",
+  "pictureInPicture",
+] as const;
 export const MODAL_OVERLAY_CLASS = "blyrics-modal-overlay" as const;
 export const MODAL_CLASS = "blyrics-modal" as const;
 
@@ -30,6 +37,8 @@ export const NO_LYRICS_TEXT_SELECTOR =
   "#tab-renderer > ytmusic-message-renderer > yt-formatted-string.text.style-scope.ytmusic-message-renderer" as const;
 export const FULLSCREEN_BUTTON_SELECTOR = ".fullscreen-button" as const;
 export const MINI_PLAYER_BUTTON_SELECTOR = ".player-minimize-button" as const;
+export const PIP_OPEN_ATTRIBUTE = "blyrics-pip-open";
+export const PIP_VISIBLE_ATTRIBUTE = "blyrics-pip-visible";
 export const PICTURE_IN_PICTURE_TOGGLE_SELECTOR = "[data-blyrics-picture-in-picture-toggle]" as const;
 
 // DOM IDs and Attributes
@@ -205,6 +214,7 @@ export const GENERAL_ERROR_LOG = "[BetterLyrics] Error:" as const;
 
 // Lyrics renderer
 export const RENDERER_WASM_LOAD_FAILED_LOG = "[BetterLyrics] The lyrics renderer could not load:" as const;
+export const RENDERER_WEBGPU_FALLBACK_LOG = "[BetterLyrics] Cannot iterate WebGPU features, trying WebGL2:" as const;
 export const RENDERER_PORT = "lyrics-renderer";
 export const RENDERER_UNAVAILABLE_LOG = "[BetterLyrics] The lyrics renderer is unavailable" as const;
 export const ERROR_CLASS = "blyrics--error" as const;

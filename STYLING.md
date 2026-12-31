@@ -220,7 +220,7 @@ In scrolling layouts, `line { margin-block: 4px; margin-inline: -8px; }` adds sp
 
 ### HDR highlights
 
-Use `color(srgb-linear …)` for linear-light RGB. Reference white is `1 1 1`. In Default, the sung text reaches 1.2× reference white and the moving edge reaches 1.5×. The instrumental note fills with the sung text color. Backing vocals and timed transliterations follow their own word timings. Untimed transliterations use the active word color while the line is sung. Explicit backing and romanization colors take precedence. Translations keep their own colors.
+Use `color(srgb-linear …)` for linear-light RGB. Reference white is `1 1 1`. In Default, the sung text reaches 1.2× reference white and the moving edge reaches 1.5×. The instrumental note fills with the sung text color. Backing vocals and timed transliterations follow their own word timings. In the side panel, untimed transliterations use the active word color while the line is sung. Explicit backing and romanization colors take precedence. Translations keep their own colors.
 
 ```css
 @lyrics {
@@ -347,6 +347,7 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
       duration: 760ms;
       easing: linear(0, 0.55 25%, 1.04 65%, 1);
     }
+    song-switch { duration: 940ms; easing: linear; }
     above { duration: 800ms; easing: ease-out; }
     below {
       duration: calc(800ms + min(abs(line.distance), 4) * 55ms);
@@ -357,9 +358,10 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
 ```
 
 - `target` is a fraction of viewport height measured from the top, from `0` to `1`. Here `0.4` places the focus 40% down the panel, subject to the ends of the song.
-- `offset` shifts the scroll clock. A positive value moves the lyrics earlier. `early` sets how far to look ahead when grouping nearby lines.
+- `offset` shifts the scroll clock. A positive value moves the lyrics earlier. `early` sets how far to look ahead when grouping nearby lines. The floating window ignores this offset and defaults to `0s`, so the lyrics move when the next line starts, not before. To change it there, use `pip { offset: 200ms; }`.
 - `enabled` controls animated scrolling. Set `duration` and `easing` on `scroll` for shared timing or inside `active`, `above` and `below` for individual timings. `active` is the lead line. `above` refers to lines ahead in the direction of travel, `below` to those trailing. The sides swap when movement reverses.
-- A duration can use CSS `calc(…)` with `line.distance`. For scrolling, this is the signed line index relative to the lead, negative on the `above` side. Timings are computed through distance 32. The example gives the first trailing line 855ms, the second 910ms and the fourth and farther lines 1020ms.
+- `song-switch` controls the slide when lyrics for the next song are ready. It defaults to `0.8s` and `cubic-bezier(0.77, 0, 0.18, 1)`, independently of line timings. Use `song-switch { enabled: false; }` or `duration: 0ms` inside that block to skip only the song slide. Reduced motion and `scroll { enabled: false; }` also disable it.
+- A line duration can use CSS `calc(…)` with `line.distance`. For scrolling, this is the signed line index relative to the lead, negative on the `above` side. Timings are computed through distance 32. The example gives the first trailing line 855ms, the second 910ms and the fourth and farther lines 1020ms.
 
 **Easing curves.** Use `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier(x1, y1, x2, y2)` or `linear(…)`. In `linear(0, 0.55 25%, 1.04 65%, 1)` the line covers 55% of its travel in the first quarter, overshoots by 4% and settles at the target. Use the same curve syntax for focus, transitions, pulses and keyframe segments.
 
@@ -653,12 +655,31 @@ Page CSS can also read `--blyrics-album-brightness` from 0 to 1. It measures the
 
 ### GPU background and lyric color settings
 
-Put these blocks directly inside `@lyrics`, outside `when`. The animated background is on by default when WebGPU is available. Turn it off under **Display → Background → Animated player background**. HDR highlights are a separate option and default to off. A theme can follow video colors with the background off.
+Put these blocks directly inside `@lyrics`, outside `when`. The animated background is on by default. If WebGPU is unavailable, WebGL2 draws the background in SDR with the same motion and beat settings. Lyrics then use album colors for `video.*`. Turn it off under **Display → Background → Animated player background**. HDR highlights are a separate option and default to off. A theme can follow video colors with the background off.
+
+Open **Display → Background → Background settings** to adjust the defaults. A setting in a theme replaces the default, and a value the listener picks replaces the theme’s. Resetting a slider, or setting a three-way switch to its middle position, returns to the theme. Setting `brightness` on the whole background also controls artwork and video, unless the theme gives them individual values. Use **Import** to bring over a `shader.json` file from Better Lyrics Shaders. Only supported options in the file change. Your active theme stays in place.
+
+```css
+@lyrics {
+  line:active { color: album.primary; }
+  background {
+    show-on-browse-pages: true;
+    audio-reactive: true;
+    beat-threshold: 0.75;
+    artwork { beat-speed: 4; beat-zoom: 2.5; }
+    video { audio-reactive: true; beat-speed: 3; beat-zoom: 4; zoom-attack: 0.5; zoom-release: 0.12; }
+  }
+}
+```
+
+- Beat response is on by default. Set `audio-reactive: false` to turn it off. It follows the playing track on browsers that support audio capture from the player. Lower `beat-threshold` (0.01–1.5) for more sensitivity. Bass peaks multiply motion speed by up to `beat-speed` (1–8). Drum hits zoom by up to `beat-zoom` (0–10, in percent): kicks the most, snares and claps about half as much. Higher `zoom-attack` and `zoom-release` (0.01–1) make the video zoom respond and settle faster.
+- The video switch for beats also requires the main beat switch. Animated covers use video controls. Set `video { enabled: false; }` to animate the still cover instead, even during music videos.
+- `show-on-browse-pages` extends the effect to browsing and search. It defaults to false.
 
 In the [test theme](benchmarks/media/video-palette.rics), the background responds immediately while lyric colors blend over time. The lyric defaults inside `@lyrics` are `media { video { framerate: native; color-smoothing: 100ms; color-stability: 15%; scene-cut: true; } }`.
 
 - Artwork and video default to `opacity: 1` and `brightness: 50%`. The renderer halves linear light output and keeps the background opaque. Use `background { brightness: 100%; }` for full brightness or `0` for black. Override brightness or opacity in `video` or `artwork`. Automatic dimming still applies unless you set `auto-dim: false`. Background motion pauses with playback in both modes.
-- `framerate: native` (also `0`) follows new frames, subject to display refresh and GPU load. Use a positive number such as `10` to limit updates per second. The independent `background video` rate also defaults to native. Animation can continue between captures. To limit both background animation and captures on high-refresh displays, set `background { framerate: 60; }` inside `@lyrics`. This applies to artwork and video. It defaults to `native` and leaves lyric animation and `media video` updates independent.
+- `framerate: native` (also `0`) follows new frames, subject to display refresh and GPU load. Use a positive number such as `10` to limit updates per second. The independent `background video` rate also defaults to native. Animation can continue between captures. To limit both background animation and captures on high-refresh displays, set `background { framerate: 60; }` inside `@lyrics`. This applies to artwork and video. By default the renderer paints at 30 FPS with at least eight blur passes and speed at or below 1, and follows the display otherwise. Lyric animation and `media video` updates remain independent.
 - `color-smoothing` accepts 0–2000 ms. It sets the time to move about 63% toward a new color. Lyrics blend in OKLab. The background has its own blend, defaulting to 250 ms. Set `background { video { color-smoothing: 0ms; brightness-transition: 0ms; } }` for immediate background colors and dimming.
 - `color-stability` (0–100%) gives colors near the last selected primary and secondary a score bonus. Increase it if similarly strong colors trade places too often. For immediate lyric selection set both `color-smoothing: 0ms` and `color-stability: 0%`.
 - `scene-cut: true` skips the lyric blend and stability bonus when the image changes sharply. Set it to `false` to keep blending through cuts.
@@ -903,7 +924,7 @@ For an alpha mask that scrolls with the lyrics, use `panel { mask: linear-gradie
 
 Use `line { browsing-opacity: 0.6; browsing-duration: 300ms; browsing-easing: ease; }` to time surrounding rows independently of `line:hover`. Without these timings they follow the hover transition. Override blur separately with `browsing-blur-duration` and `browsing-blur-easing`. Set `browsing-scale` to reset line scale during browsing. Set `browsing-active-border-color` and `border-width` to mark the sung row while browsing. The hovered row uses its own border color. Use `margin-top` to override the upper half of `margin-block` in scrolling layouts.
 
-In `line`, use `stage-background`, `stage-border-color`, `stage-border-width` and `stage-radius` to draw a plate behind lyrics and credits in stage and PiP stage. The plate skips blank and instrumental rows. For fourth-power corners set `stage-corners: squircle`. Use `stage-hide-portrait: true` to hide plates in PiP stage when the width is at most 80% of the height.
+In `line`, use `stage-background`, `stage-border-color`, `stage-border-width` and `stage-radius` to draw a plate behind lyrics and credits in stage and PiP stage. The plate skips blank and instrumental rows. `panel` surfaces and spacing never show on the stage, and its credits are always centered. For fourth-power corners set `stage-corners: squircle`. Use `stage-hide-portrait: true` to hide plates in PiP stage when the width is at most 80% of the height.
 
 For `instrumental`, choose `icon: note;`, `dots`, `ring` or a quoted string such as `"♫"`. Set `font-size`, `line-height`, `gap`, `color` and `idle-opacity` for its resting appearance. Use `pulse-scale`, `pulse-opacity` and `pulse-duration` for the beat. The `ring` block sets `wave-duration`, `lobes` (1–12) and `amplitude` (0–1.1).
 
@@ -933,7 +954,7 @@ Use `credits` to set the quoted `label`, `color` and `font-size`. The text fades
 }
 ```
 
-PiP stage checks `pip` first, then `stage`, then the ordinary settings. Both sections accept `font-weight`, `letter-spacing`, `offset`, `credits-color`, `credits-size` and `credits-opacity`. The `pip` section also accepts `border-radius`. Balancing searches for a narrower wrap width on main rows of two to six lines while preserving their line count. Word spacing affects existing spaces. Fonts with an `opsz` axis adapt to each row’s font size by default, as they do in browsers. Set `optical-sizing: none` to turn that off, or set `"opsz"` in `font-variation-settings` to choose a fixed value.
+PiP stage checks `pip` first, then `stage`, then the ordinary settings. On the stage, credits default to `0.58em` at full opacity whatever `credits` says. Set `credits-size` or `credits-opacity` in `stage` or `pip` to change that. Both sections accept `font-weight`, `letter-spacing`, `offset`, `credits-color`, `credits-size` and `credits-opacity`. The `pip` section also accepts `border-radius`. Balancing searches for a narrower wrap width on main rows of two to six lines while preserving their line count. Word spacing affects existing spaces. Fonts with an `opsz` axis adapt to each row’s font size by default, as they do in browsers. Set `optical-sizing: none` to turn that off, or set `"opsz"` in `font-variation-settings` to choose a fixed value.
 
 Use `line:active { color: oklch(from album-primary(#b69df8) .8 clamp(.07, c, .16) h); }` to derive a color from the album. The host passes the seed with the renderer values. Without a seed the same expression uses the hex fallback. Relative `oklab` colors can use the source channels `l`, `a` and `b`.
 
@@ -1106,10 +1127,11 @@ Hover a name or select a completion for its type, range and example. Hover an an
 | `pip` | `font-size`, `translation-size`, `font-weight`, `letter-spacing`, `gap`, `offset`, `credits-color`, `credits-size`, `credits-opacity`, `credits-inset`, `inset`, `border-radius`, `blur`, `decoration-entry` |
 | `panel` | `background`, `border`, `border-radius`, `box-sizing`, `padding`, `mask`, `backdrop`, `content-top`, `content-bottom`, `content-left`, `content-right`, `padding-inline`, `padding-block`, `padding-top`, `padding-bottom`, `margin`, `box-shadow`, `animate-decoration-entry`, `decoration-duration`, `decoration-easing`, `decoration-origin`, `decoration-flow`, `decoration-reveal`, `decoration-from`, `translation-delay`, `no-lyrics-text`, `no-lyrics-icon`, `message-size`, `message-weight`, `message-spacing`, `message-color`, `message-align`, `icon-size`, `icon-weight`, `icon-color`, `icon-line-height`, `icon-gap`, `fade`, `fade-top`, `fade-bottom`, `expression-strength`, `disable-richsync`, `hide-credits`, `hide-instrumental-only`, `passive-scroll-enabled`, `passive-scroll-line-duration`, `passive-scroll-bottom-pause`, `passive-scroll-top-pause`, `passive-scroll-reset-duration`, `line-synced-animation-delay`, `lyric-ending-threshold` |
 | `empty` | `animation` |
-| `scroll` | `offset`, `enabled`, `duration`, `easing`, `target`, `pip-target`, `early`, `active`, `above`, `below` |
+| `scroll` | `offset`, `enabled`, `duration`, `easing`, `target`, `pip-target`, `early`, `active`, `above`, `below`, `song-switch` |
 | `scroll active` | `duration`, `easing` |
 | `scroll above` | `duration`, `easing` |
 | `scroll below` | `duration`, `easing` |
+| `scroll song-switch` | `enabled`, `duration`, `easing` |
 | `line` | `word-spacing`, `text-wrap`, `optical-sizing`, `animate-scale`, `enter-easing`, `exit-easing`, `timing-offset`, `animate-fade`, `fade-in-easing`, `fade-out-easing`, `background`, `border-color`, `border-width`, `border-radius`, `align`, `width`, `glow-radius`, `letter-spacing`, `font-family`, `font-variation-settings`, `font-size`, `line-height`, `font-weight-stages`, `scale`, `gap`, `stage-background`, `stage-border-width`, `stage-border-color`, `stage-radius`, `stage-corners`, `stage-hide-portrait`, `margin-inline`, `margin-block`, `inset`, `color`, `lead-opacity`, `shadow-duration`, `shadow-easing`, `hide-shadow-browsing`, `lead-blur`, `lead-blur-duration`, `lead-blur-easing`, `browsing-blur-duration`, `browsing-blur-easing`, `browsing-duration`, `browsing-easing`, `browsing-scale-duration`, `browsing-scale-easing`, `browsing-scale`, `browsing-active-border-color`, `margin-top`, `preplay`, `browsing-opacity`, `browsing-blur`, `fade-out`, `fade-in`, `animation`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `transition`, `focus`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `plate-scale`, `plate-scale-y`, `plate-origin`, `plate-clip`, `plate-bands`, `plate-keyframe`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `backdrop`, `plate-accent-color`, `plate-tail-color`, `shadow-color` |
 | `line focus` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing`, `before`, `after`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color` |
 | `line focus before` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color` |
@@ -1132,9 +1154,9 @@ Hover a name or select a completion for its type, range and example. Hover an an
 | `credits:hover` | `color`, `opacity` |
 | `singer` | `color`, `active-color`, `glow-color`, `align`, `plate-origin`, `icon-origin`, `icon-margin-right` |
 | `stop` | `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `letter-spacing`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `font-weight`, `opacity`, `glow`, `transform`, `easing`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `border-radius`, `border-width`, `plate-scale`, `plate-scale-y`, `plate-origin`, `plate-clip`, `plate-bands`, `plate-keyframe`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `background`, `border-color`, `backdrop`, `plate-accent-color`, `plate-tail-color`, `shadow-color` |
-| `background` | `video`, `artwork`, `brightness`, `framerate`, `highlight-gain`, `auto-dim` |
-| `background video` | `enabled`, `brightness-sample-size`, `framerate`, `color-smoothing`, `brightness-transition`, `brightness-interval`, `blur-passes`, `sample-width`, `sample-height`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `hdr-dithering`, `brightness`, `opacity`, `dim-strength` |
-| `background artwork` | `transition`, `blur-passes`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `brightness`, `opacity`, `dim-strength` |
+| `background` | `video`, `artwork`, `brightness`, `framerate`, `highlight-gain`, `auto-dim`, `audio-reactive`, `beat-threshold`, `show-on-browse-pages` |
+| `background video` | `enabled`, `audio-reactive`, `beat-speed`, `beat-zoom`, `zoom-attack`, `zoom-release`, `brightness-sample-size`, `framerate`, `color-smoothing`, `brightness-transition`, `brightness-interval`, `blur-passes`, `sample-width`, `sample-height`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `hdr-dithering`, `brightness`, `opacity`, `dim-strength` |
+| `background artwork` | `transition`, `beat-speed`, `beat-zoom`, `blur-passes`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `brightness`, `opacity`, `dim-strength` |
 | `media` | `video` |
 | `media video` | `framerate`, `color-smoothing`, `color-stability`, `scene-cut` |
 

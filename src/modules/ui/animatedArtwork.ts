@@ -1,3 +1,4 @@
+import { loadReadable } from "@core/browser";
 import {
   AD_PLAYING_ATTR,
   ANIMATED_ART_API,
@@ -8,6 +9,7 @@ import {
   PLAYER_BAR_SELECTOR,
   PLAYER_PAGE_ID,
   PLAYER_UI_STATE_ATTRIBUTE,
+  PIP_VISIBLE_ATTRIBUTE,
 } from "@constants";
 import { logCore } from "@core/logger";
 import { getSyncStorage, getTransientStorage, setTransientStorage } from "@core/storage";
@@ -27,6 +29,12 @@ const LYRICS_WINDOW_COVER_PX = 400;
 type Track = { title: string; artist: string; album: string; duration: number };
 let track: Track | undefined;
 let changed: (() => void) | undefined;
+let syncBackground: (() => void) | undefined;
+
+// A browse canvas mounts outside the player subtree observed below.
+export function updateArtworkVisibility() {
+  syncBackground?.();
+}
 
 export function setArtworkTrack(next?: Track) {
   track = next;
@@ -117,8 +125,9 @@ export function watchAnimatedArtwork() {
   function unseen() {
     return (
       isPlayerPageClosed(document.getElementById(PLAYER_PAGE_ID)) &&
+      !document.getElementById("blyrics-gpu-background")?.hasAttribute("data-browse") &&
       !(
-        document.documentElement.hasAttribute("blyrics-pip-visible") &&
+        document.documentElement.hasAttribute(PIP_VISIBLE_ATTRIBUTE) &&
         document.getElementById("blyrics-gpu-background")?.hasAttribute("data-palette")
       )
     );
@@ -173,8 +182,7 @@ export function watchAnimatedArtwork() {
     cover.disablePictureInPicture = cover.disableRemotePlayback = true;
     cover.setAttribute("aria-hidden", "true");
     cover.preload = "none";
-    cover.crossOrigin = "anonymous";
-    cover.src = url;
+    loadReadable(cover, url);
     covers.add(cover);
     return cover;
   }
@@ -285,7 +293,7 @@ export function watchAnimatedArtwork() {
     }
     if (!host) {
       const root = document.querySelector("ytmusic-player") ?? document.getElementById("player-page");
-      if (root && (!document.hidden || document.documentElement.hasAttribute("blyrics-pip-visible")))
+      if (root && (!document.hidden || document.documentElement.hasAttribute(PIP_VISIBLE_ATTRIBUTE)))
         mount.observe(root, { childList: true, subtree: true });
       return;
     }
@@ -294,7 +302,7 @@ export function watchAnimatedArtwork() {
       playback();
       return;
     }
-    if (next.paused || next.ended || (!visible(false) && !document.documentElement.hasAttribute("blyrics-pip-visible")))
+    if (next.paused || next.ended || (!visible(false) && !document.documentElement.hasAttribute(PIP_VISIBLE_ATTRIBUTE)))
       return;
 
     player = next;
@@ -342,7 +350,7 @@ export function watchAnimatedArtwork() {
       visibility.observe(host);
     }
     if (document.body) observer.observe(document.body, { childList: true });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["blyrics-pip-visible"] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: [PIP_VISIBLE_ATTRIBUTE] });
     sync();
   }
 
@@ -364,18 +372,20 @@ export function watchAnimatedArtwork() {
   function settings(changes: Record<string, chrome.storage.StorageChange>, area: string) {
     if ((area !== "sync" && area !== "local") || !changes.isAnimatedAlbumArtEnabled) return;
     initialized = true;
-    configure(changes.isAnimatedAlbumArtEnabled.newValue === true);
+    configure(changes.isAnimatedAlbumArtEnabled.newValue !== false);
   }
   changed = observe;
+  syncBackground = sync;
   chrome.storage.onChanged.addListener(settings);
   void getSyncStorage<{ isAnimatedAlbumArtEnabled?: boolean }>("isAnimatedAlbumArtEnabled")
     .then(prefs => {
-      if (!initialized) configure(prefs.isAnimatedAlbumArtEnabled === true);
+      if (!initialized) configure(prefs.isAnimatedAlbumArtEnabled !== false);
     })
     .catch(error => logCore("Animated artwork settings unavailable", error));
   return () => {
     initialized = true;
     changed = undefined;
+    syncBackground = undefined;
     track = undefined;
     chrome.storage.onChanged.removeListener(settings);
     configure(false);

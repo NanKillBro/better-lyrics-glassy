@@ -5,7 +5,6 @@ import { createEditorState, createEditorView } from "@/options/editor/core/edito
 import { editorStateManager } from "@/options/editor/core/state";
 import { generateDefaultFilename, importManager, saveCSSToFile } from "@/options/editor/features/import";
 import { saveToStorage } from "@/options/editor/features/themes";
-import { openExtensionPage } from "@/options/extensionPage";
 import { isEditingCSS } from "@/options/editor/ui/dom";
 import { showModal } from "@/options/editor/ui/feedback";
 import { errorEditor, logEditor } from "@core/logger";
@@ -50,7 +49,9 @@ function initializeEditorKeyboardShortcuts() {
           cancelText: t("options_editor_close"),
         }).then(result => {
           if (result) {
-            openExtensionPage("pages/standalone-editor.html");
+            chrome.tabs.create({
+              url: chrome.runtime.getURL("pages/standalone-editor.html"),
+            });
           }
         });
       }
@@ -98,7 +99,9 @@ function initializeFileOperations() {
 
 function initializePopout() {
   const openStandaloneEditor = () => {
-    openExtensionPage("pages/standalone-editor.html");
+    chrome.tabs.create({
+      url: chrome.runtime.getURL("pages/standalone-editor.html"),
+    });
   };
 
   document.getElementById("editor-popout-button")?.addEventListener("click", openStandaloneEditor);

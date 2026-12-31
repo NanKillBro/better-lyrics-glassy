@@ -30,10 +30,11 @@ assert.equal(
 );
 assert.equal(selectVideoQuality(defaults, ["hd2160", "hd1080"]), "auto");
 assert.equal(
-  selectVideoQuality(
-    { ...defaults, isHighResolutionVideoEnabled: true, preferredVideoQuality: "hd2160" },
-    ["hd1440", "hd1080", "auto"]
-  ),
+  selectVideoQuality({ isHighResolutionVideoEnabled: true, preferredVideoQuality: "hd2160" }, [
+    "hd1440",
+    "hd1080",
+    "auto",
+  ]),
   "hd1440"
 );
 assert.equal(
@@ -138,10 +139,10 @@ const stop = startVideoQualityPlayer(doc, dom.window as unknown as Window);
 const settle = async () => {
   await new Promise(resolve => setTimeout(resolve, 0));
 };
-const settings = (preferredVideoQuality: string, isHighResolutionVideoEnabled = true) =>
+const settings = (preferredVideoQuality: string) =>
   doc.dispatchEvent(
     new dom.window.CustomEvent(VIDEO_QUALITY_SETTINGS_EVENT, {
-      detail: JSON.stringify({ preferredVideoQuality, isHighResolutionVideoEnabled }),
+      detail: JSON.stringify({ isHighResolutionVideoEnabled: true, preferredVideoQuality }),
     })
   );
 settings("hd2160");
@@ -282,219 +283,6 @@ settings("hd2160");
 await settle();
 assert.deepEqual(qualityCalls, [], "disposed bridges ignore settings and async callbacks");
 
-{
-  const optDom = new JSDOM(
-    `<ytmusic-player-bar></ytmusic-player-bar><div id="movie_player"></div><ytmusic-player><video></video></ytmusic-player><video id="unrelated-video"></video>`
-  );
-  const optDoc = optDom.window.document;
-  const optVideo = optDoc.querySelector("ytmusic-player video")!;
-  Object.defineProperty(optDoc, "hidden", { value: false, configurable: true });
-  const optPlayerBar = optDoc.querySelector("ytmusic-player-bar")!;
-  const optMoviePlayer = optDoc.getElementById("movie_player")!;
-  let optHost = optDoc.querySelector("ytmusic-player")!;
-  let optQualities = ["hd2160", "hd1080", "auto"];
-  let optQualityCalls: string[] = [];
-  let optAdState = 0;
-  let optPlayerGets = 0;
-  let optApi: VideoQualityPlayer = {
-    loadVideoByPlayerVars: original,
-    getVideoData: () => ({ video_id: "opt-video" }),
-    getAvailableQualityLevels: () => optQualities,
-    getAdState: () => optAdState,
-    setPlaybackQualityRange: quality => {
-      optQualityCalls.push(quality);
-    },
-  };
-  Object.assign(optHost, {
-    getPlayer: () => {
-      optPlayerGets++;
-      return Promise.resolve(optApi);
-    },
-  });
-
-  let querySelectorCalls = 0;
-  const origQuerySelector = optDoc.querySelector.bind(optDoc);
-  optDoc.querySelector = ((selector: string) => {
-    querySelectorCalls++;
-    return origQuerySelector(selector);
-  }) as typeof optDoc.querySelector;
-
-  let pollCallback: (() => void) | undefined;
-  let clearedInterval = false;
-  const fakeWin = {
-    setInterval: (cb: () => void) => {
-      pollCallback = cb;
-      return 123 as unknown as number;
-    },
-    clearInterval: (id: number) => {
-      if (id === 123) clearedInterval = true;
-    },
-  } as unknown as Window;
-
-  const stopOpt = startVideoQualityPlayer(optDoc, fakeWin);
-  assert.ok(pollCallback, "registers interval poll callback");
-  const triggerPoll = pollCallback as () => void;
-  optDoc.dispatchEvent(
-    new optDom.window.CustomEvent(VIDEO_QUALITY_SETTINGS_EVENT, {
-      detail: JSON.stringify({
-        isHighResolutionVideoEnabled: true,
-        isOptimizedVideoQualityEnabled: true,
-        preferredVideoQuality: "hd2160",
-      }),
-    })
-  );
-  await settle();
-  assert.equal(optQualityCalls.length, 1);
-  assert.equal(optQualityCalls[0], "hd2160");
-
-  const queriesAfterConnect = querySelectorCalls;
-  const getsAfterConnect = optPlayerGets;
-  for (let i = 0; i < 5; i++) {
-    triggerPoll();
-  }
-  await settle();
-  assert.equal(querySelectorCalls, queriesAfterConnect, "optimized poll skips DOM queries once hooked");
-  assert.equal(optPlayerGets, getsAfterConnect, "optimized poll skips getPlayer calls once hooked");
-
-  // Repeat metadata events stay cached with zero extra full-DOM querySelector calls
-  optQualityCalls = [];
-  optVideo.dispatchEvent(new optDom.window.Event("loadedmetadata"));
-  optVideo.dispatchEvent(new optDom.window.Event("loadedmetadata"));
-  assert.equal(optQualityCalls.length, 2);
-  assert.equal(querySelectorCalls, queriesAfterConnect, "optimized loadedmetadata + applyQuality avoid querySelector");
-
-  optDoc.getElementById("unrelated-video")!.dispatchEvent(new optDom.window.Event("loadedmetadata"));
-  assert.equal(optQualityCalls.length, 2, "unrelated video still ignored via cached host.contains");
-
-  // Cached ad detection works across #movie_player, ytmusic-player-bar, and api.getAdState()
-  optMoviePlayer.classList.add("ad-showing");
-  optVideo.dispatchEvent(new optDom.window.Event("loadedmetadata"));
-  assert.equal(optQualityCalls.length, 2, "detects #movie_player.ad-showing without querySelector");
-  optMoviePlayer.classList.remove("ad-showing");
-
-  optPlayerBar.setAttribute("is-advertisement", "");
-  optVideo.dispatchEvent(new optDom.window.Event("loadedmetadata"));
-  assert.equal(optQualityCalls.length, 2, "detects ytmusic-player-bar[is-advertisement] without querySelector");
-  optPlayerBar.removeAttribute("is-advertisement");
-
-  optAdState = 1;
-  optVideo.dispatchEvent(new optDom.window.Event("loadedmetadata"));
-  assert.equal(optQualityCalls.length, 2, "detects api.getAdState() === 1");
-  optAdState = 0;
-
-  assert.equal(querySelectorCalls, queriesAfterConnect, "steady-state ad checks perform zero extra querySelector scans");
-
-  // Replacing a disconnected host recovers on the next poll
-  optHost.remove();
-  const replacementHost = optDom.window.document.createElement("ytmusic-player");
-  const replacementApi: VideoQualityPlayer = {
-    loadVideoByPlayerVars: original,
-    getVideoData: () => ({ video_id: "opt-video-2" }),
-    getAvailableQualityLevels: () => ["hd1080", "auto"],
-    setPlaybackQualityRange: quality => {
-      optQualityCalls.push(quality);
-    },
-  };
-  Object.assign(replacementHost, { getPlayer: () => Promise.resolve(replacementApi) });
-  optDom.window.document.body.appendChild(replacementHost);
-  triggerPoll();
-  await settle();
-  assert.equal(optQualityCalls.at(-1), "hd1080", "poll reconnects when cached ytmusic-player disconnects");
-
-  stopOpt();
-  assert.equal(clearedInterval, true);
-  optDom.window.close();
-}
-
-{
-  const recoveryDom = new JSDOM(
-    `<ytmusic-player><video id="artwork"></video><div id="movie_player"><video class="video-stream html5-main-video"></video></div></ytmusic-player>`
-  );
-  const recoveryDoc = recoveryDom.window.document;
-  Object.defineProperty(recoveryDoc, "hidden", { value: false, configurable: true });
-  const recoveryVideo = recoveryDoc.querySelector<HTMLVideoElement>("#movie_player video")!;
-  const artwork = recoveryDoc.getElementById("artwork")!;
-  let paused = false;
-  let playCalls = 0;
-  const seeks: number[] = [];
-  let poll: (() => void) | undefined;
-  let now = 100000;
-  const originalNow = Date.now;
-  const recoveryApi: VideoQualityPlayer = {
-    loadVideoByPlayerVars: () => {},
-    getVideoData: () => ({ video_id: "stalled-video" }),
-    getAvailableQualityLevels: () => ["hd2160", "hd1080", "auto"],
-    getPlayerState: () => 5,
-    getCurrentTime: () => 0,
-    seekTo: seconds => seeks.push(seconds),
-    playVideo: () => {
-      playCalls++;
-    },
-  };
-  Object.assign(recoveryDoc.querySelector("ytmusic-player")!, { getPlayer: () => recoveryApi });
-  Object.defineProperty(recoveryVideo, "paused", { get: () => paused });
-  Object.defineProperty(artwork, "paused", { get: () => false });
-  const recoveryWindow = {
-    setInterval: (callback: () => void) => {
-      poll = callback;
-      return 1;
-    },
-    clearInterval: () => {},
-  } as unknown as Window;
-  Date.now = () => now;
-  const stopRecovery = startVideoQualityPlayer(recoveryDoc, recoveryWindow);
-  try {
-    recoveryDoc.dispatchEvent(
-      new recoveryDom.window.CustomEvent(VIDEO_QUALITY_SETTINGS_EVENT, {
-        detail: JSON.stringify({ isHighResolutionVideoEnabled: true }),
-      })
-    );
-    await settle();
-    const tick = async () => {
-      now += 1000;
-      poll!();
-      await settle();
-    };
-    const pause = () => {
-      paused = true;
-      recoveryVideo.dispatchEvent(new recoveryDom.window.Event("pause"));
-    };
-    recoveryVideo.pause = pause;
-    await tick();
-    await tick();
-    recoveryVideo.pause();
-    artwork.dispatchEvent(new recoveryDom.window.Event("loadedmetadata"));
-    for (let i = 0; i < 4; i++) await tick();
-    assert.deepEqual(seeks, [], "disable-autoplay pause must not be mistaken for a frozen startup");
-    assert.equal(playCalls, 0, "stale cued state and playing artwork must not override the main video's pause");
-
-    (recoveryApi.loadVideoByPlayerVars as () => void)();
-    for (let i = 0; i < 4; i++) await tick();
-    assert.equal(playCalls, 0, "a new load must not resume media that has no playback request");
-
-    paused = false;
-    (recoveryApi.loadVideoByPlayerVars as () => void)();
-    await tick();
-    await tick();
-    await tick();
-    pause();
-    paused = false;
-    await tick();
-    assert.equal(playCalls, 0, "pause followed by resume between polls must cancel previous frozen samples");
-    artwork.dispatchEvent(new recoveryDom.window.Event("pause"));
-    await tick();
-    await tick();
-    assert.deepEqual(seeks, [0], "an intended playback attempt with frozen time still recovers");
-    assert.equal(playCalls, 1, "unrelated artwork pauses must not cancel real playback recovery");
-    await tick();
-    assert.equal(playCalls, 1, "recovery remains limited to one attempt per load");
-  } finally {
-    stopRecovery();
-    Date.now = originalNow;
-    recoveryDom.window.close();
-  }
-}
-
 const reads: ((value: unknown) => void)[] = [];
 const storageListeners = new Set<(changes: Record<string, unknown>, area: string) => void>();
 Object.assign(globalThis, {
@@ -503,6 +291,7 @@ Object.assign(globalThis, {
   chrome: {
     storage: {
       local: { get: () => new Promise(resolve => reads.push(resolve)) },
+      sync: { get: () => new Promise(resolve => reads.push(resolve)) },
       onChanged: {
         addListener: (fn: (changes: Record<string, unknown>, area: string) => void) => storageListeners.add(fn),
         removeListener: (fn: (changes: Record<string, unknown>, area: string) => void) => storageListeners.delete(fn),
@@ -521,9 +310,9 @@ await settle();
 reads[0]({ preferredVideoQuality: "hd720" });
 await settle();
 assert.deepEqual(published, [{ ...defaults, preferredVideoQuality: "hd2160" }]);
-for (const fn of storageListeners) fn({ otherSetting: {} }, "local");
+for (const fn of storageListeners) fn({ otherSetting: {} }, "sync");
 assert.equal(reads.length, 2);
-for (const fn of storageListeners) fn({ preferredVideoQuality: {} }, "local");
+for (const fn of storageListeners) fn({ preferredVideoQuality: {} }, "sync");
 assert.equal(reads.length, 3);
 stopStorage();
 reads[2]({});
@@ -531,6 +320,7 @@ await settle();
 assert.equal(published.length, 1);
 assert.equal(storageListeners.size, 0);
 Object.assign(chrome.storage.local, { get: () => Promise.reject(new Error("storage unavailable")) });
+Object.assign(chrome.storage.sync, { get: () => Promise.reject(new Error("storage unavailable")) });
 const stopFailedStorage = startVideoQualitySettingsBridge();
 await settle();
 doc.dispatchEvent(new dom.window.Event(VIDEO_QUALITY_REQUEST_EVENT));

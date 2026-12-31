@@ -32,7 +32,7 @@ export function startVideoQualitySettingsBridge(): () => void {
     void publish();
   };
   const changed = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
-    if (area === "local" && Object.keys(DEFAULT_VIDEO_QUALITY_SETTINGS).some(key => key in changes)) request();
+    if ((area === "sync" || area === "local") && Object.keys(DEFAULT_VIDEO_QUALITY_SETTINGS).some(key => key in changes)) request();
   };
   document.addEventListener(VIDEO_QUALITY_REQUEST_EVENT, request);
   chrome.storage.onChanged.addListener(changed);

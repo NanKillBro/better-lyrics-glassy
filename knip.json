@@ -20,7 +20,6 @@
   "project": ["src/**/*.ts", "public/**/*.js", "tooling/**/*.ts", "tooling/**/*.mjs"],
   "ignoreBinaries": ["chrome-webstore-upload", "rustc"],
   "ignoreDependencies": [
-    "@braccato/core-legacy",
     "@typescript/lib-dom"
   ],
   "ignoreIssues": {

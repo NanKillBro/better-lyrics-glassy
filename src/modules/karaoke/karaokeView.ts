@@ -3,11 +3,10 @@ import { AppState } from "@core/appState";
 import { t } from "@core/i18n";
 import { translateContributorCreditLabels } from "@modules/lyrics/contributorCredit";
 import { type LogSink, logCore } from "@core/logger";
-import { disposePlayerPanelRefit, refitPlayerPanel } from "@modules/ui/layout/playerRefit";
+import { type ObserverHandle, observeResize } from "@modules/ui/layout/layoutWidth";
 import type { LyricDecorations } from "@modules/lyrics/injectLyrics";
 import { currentViewLyrics } from "@modules/lyrics/viewLyrics";
 import { currentPlayback, currentTickOptions, lyricsElementAdded, tickMainView } from "@modules/ui/mainLyricsView";
-import { requestAnimationLoopSync } from "@modules/ui/idleTickSuspension";
 import { getPlayerBar, isAdPlaying } from "@modules/ui/playerControls/playerBarControls";
 import type { KaraokeOverlayBar } from "@modules/karaoke/overlay";
 import { createKaraokeStage, type KaraokeStage } from "@modules/karaoke/stage";
@@ -46,7 +45,7 @@ function createMainPageStage(): KaraokeStage {
       return translateContributorCreditLabels(key => t(key));
     },
     isVisible: isKaraokeActive,
-    isAdPlaying: () => AppState.isAdCheckEnabled && isAdPlaying(document),
+    isAdPlaying: () => isAdPlaying(document),
     get log(): LogSink {
       return logCore;
     },
@@ -94,6 +93,7 @@ function publishKaraokeLyrics(): void {
   if (rebuilt) {
     stage.build({
       lyrics: view.lyrics,
+      songKey: lyricData.songKey,
       language: view.language,
       songwriters: view.songwriters,
       contributors: view.contributors,
@@ -133,6 +133,25 @@ function relayoutKaraoke(): void {
 
 // -- Sync --------------------------
 
+const PANEL_SETTLE_MS = 1000;
+let panelRefit: ObserverHandle | null = null;
+
+function refitPlayerPanel(): void {
+  const mainPanel = document.querySelector<HTMLElement>("ytmusic-player-page #main-panel");
+  const sidePanel = document.querySelector<HTMLElement>("ytmusic-player-page #side-panel");
+  if (!mainPanel || !sidePanel) return;
+  panelRefit?.destroy();
+  const handle = observeResize([sidePanel], () => {
+    mainPanel.style.removeProperty("padding");
+    window.dispatchEvent(new Event("resize"));
+  });
+  panelRefit = handle;
+  window.setTimeout(() => {
+    handle.destroy();
+    if (panelRefit === handle) panelRefit = null;
+  }, PANEL_SETTLE_MS);
+}
+
 export function syncKaraoke(): void {
   const active = syncKaraokeAttribute();
 
@@ -147,7 +166,6 @@ export function syncKaraoke(): void {
       tickKaraoke();
       relayoutKaraoke();
     }
-    requestAnimationLoopSync();
   }
   const layout = isKaraokeLayout();
   if (layout !== wasLayout) {
@@ -164,25 +182,12 @@ export function applyKaraokeTheme(theme: PlaybackTheme): void {
   stage.setTheme(theme);
 }
 
-export function refreshKaraokeInstrumentalStyle(): void {
-  stage.refreshInstrumentalStyle();
-  if (isKaraokeActive()) retickKaraoke();
-}
-
-/** Forces the main-page karaoke stage to rebuild on the next tick or immediately if active. */
-export function rebuildKaraoke(): void {
-  if (builtFrom === null && !isKaraokeWanted()) return;
-  builtFrom = null;
-  decorationSignature = "";
-  if (isKaraokeActive()) publishKaraokeLyrics();
-}
-
 export function disposeKaraoke(): void {
   clearKaraokeLyrics();
   stage.destroy();
   stage = createMainPageStage();
-  disposePlayerPanelRefit();
+  panelRefit?.destroy();
+  panelRefit = null;
   wasActive = false;
   wasLayout = false;
-  requestAnimationLoopSync();
 }

@@ -40,27 +40,7 @@
 	word-break: break-word;
 }
 
-.blyrics-container:not([data-layout="stage"]) > .blyrics-credits {
-	transition: opacity 0.7s ease;
-}
-
-.blyrics-background-line.blyrics-background-line--above {
-	margin-top: 0;
-	margin-bottom: 0.1em;
-}
-
-/* Bypass host GlassyFlow --blyrics-animate-scroll: 0 on :root when GPU lyrics mode is active. */
-:root[blyrics-webgl-lyrics] .blyrics-container.brs-layout {
-	--blyrics-animate-scroll: 1 !important;
-}
-
-/* Legacy renderer: disable glow & wobble when stylized animations are switched off. */
-:root[blyrics-disable-stylized-animations] {
-	--blyrics-animate-highlight-glow: 0;
-	--blyrics-animate-word-wobble: 0;
-}
-
-/* In place of the lyrics where the browser cannot draw them (no WebGPU/WebGL2). */
+/* In place of the lyrics where the browser cannot draw them (no WebGPU). */
 .blyrics-renderer-unavailable-hint {
 	color: var(--blyrics-error-color);
 	font-family: var(--blyrics-font-family, var(--blyrics-default-font-family));

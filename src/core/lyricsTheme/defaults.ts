@@ -4,10 +4,6 @@ import { glassyTheme as compiledGlassyTheme } from "@core/generated/glassyTheme"
 
 export const DEFAULT_THEME_FILE = "Default.rics";
 
-/**
- * Compiled `@lyrics` rules matching Glassy's built-in `mergetheme.js` look for GPU mode.
- * `css` stays empty so legacy mode keeps `mergetheme.js` as its sole stylesheet.
- */
 export const glassyTheme: PlaybackTheme = {
   css: "",
   rules: compiledGlassyTheme.rules,

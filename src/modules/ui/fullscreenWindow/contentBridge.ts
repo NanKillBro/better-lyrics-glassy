@@ -35,9 +35,6 @@ import {
   toggleMute,
 } from "@modules/ui/playerControls/playerBarControls";
 import { currentViewLyrics } from "@modules/lyrics/viewLyrics";
-import { INSTRUMENTAL_STYLE_ATTR, readInstrumentalStyle } from "@modules/settings/instrumentalStyle";
-import { AUTO_HIDE_INSTRUMENTAL_BG_ATTR } from "@modules/ui/activeReveal";
-import { readRendererMode, WEBGL_LYRICS_ATTR } from "@modules/ui/rendererMode";
 
 /**
  * The fullscreen window's link to the page it mirrors. The window runs in its own renderer process,
@@ -235,8 +232,6 @@ function readDisplayFlags(): FullscreenDisplayFlags {
   return {
     lyricsBlurDisabled: root?.hasAttribute(LYRICS_BLUR_DISABLED_ATTR) === true,
     unblurUpcoming: root?.hasAttribute(UNBLUR_UPCOMING_LYRICS_ATTR) === true,
-    autoHideInstrumentalBg: root?.hasAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR) === true,
-    instrumentalStyle: readInstrumentalStyle(document),
   };
 }
 
@@ -244,37 +239,24 @@ function ensureModeObserver(): void {
   if (!isAttached || modeObserver || !document.documentElement) return;
   modeObserver = new MutationObserver(mutations => {
     if (!isAttached) return;
-    let modeChanged = false;
     let flagsChanged = false;
     let styleChanged = false;
     for (const mutation of mutations) {
-      if (mutation.attributeName === WEBGL_LYRICS_ATTR) {
-        modeChanged = true;
-      } else if (
+      if (
         mutation.attributeName === LYRICS_BLUR_DISABLED_ATTR ||
-        mutation.attributeName === UNBLUR_UPCOMING_LYRICS_ATTR ||
-        mutation.attributeName === AUTO_HIDE_INSTRUMENTAL_BG_ATTR ||
-        mutation.attributeName === INSTRUMENTAL_STYLE_ATTR
+        mutation.attributeName === UNBLUR_UPCOMING_LYRICS_ATTR
       ) {
         flagsChanged = true;
       } else if (mutation.attributeName === "style") {
         styleChanged = true;
       }
     }
-    if (modeChanged) send({ channel: FULLSCREEN_WINDOW_CHANNEL, type: "mode", webgl: readRendererMode(document) });
     if (flagsChanged) publishDisplayFlags();
     if (styleChanged) publishTrackIfChanged();
   });
   modeObserver.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: [
-      WEBGL_LYRICS_ATTR,
-      LYRICS_BLUR_DISABLED_ATTR,
-      UNBLUR_UPCOMING_LYRICS_ATTR,
-      AUTO_HIDE_INSTRUMENTAL_BG_ATTR,
-      INSTRUMENTAL_STYLE_ATTR,
-      "style",
-    ],
+    attributeFilter: [LYRICS_BLUR_DISABLED_ATTR, UNBLUR_UPCOMING_LYRICS_ATTR, "style"],
   });
 }
 
@@ -664,6 +646,8 @@ function attach(): void {
   lastLyrics = payload.lyrics
     ? ({
         ...payload,
+        songKey: AppState.lyricData?.songKey,
+        revision: AppState.lyricData?.revision ?? null,
         syncType: AppState.lyricData?.syncType ?? "none",
         title: AppState.lyricData?.song ?? "",
         artist: AppState.lyricData?.artist ?? "",
@@ -706,7 +690,7 @@ function sendReady(): void {
     snapshot: buildSnapshotFromRaw(),
     theme: readTheme(),
     mergeTheme: readMergeTheme(),
-    webgl: readRendererMode(document),
+    webgl: true,
     displayFlags: readDisplayFlags(),
     lyrics: lastLyrics,
     loader,

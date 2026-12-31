@@ -32,7 +32,6 @@ export interface PictureInPictureViewDependencies {
     maxCheckCount?: number,
     signal?: AbortSignal
   ) => Promise<PictureInPictureSongMetadata | null>;
-  readonly isFastArtworkEnabled?: () => boolean;
   readonly resetScrollResume: () => void;
   /**
    * Where the window's diagnostics go. The isolated world routes them through the extension's
@@ -62,7 +61,7 @@ export interface PictureInPictureHostEnvironment {
   readonly windowTitle: () => string;
   readonly lyricsStylesheetUrl: () => string;
   readonly loadStylesheet: () => Promise<string>;
-  readonly injectStylesheet: (pipWindow: Window, stylesheet: string) => void | Promise<void>;
+  readonly injectStylesheet: (pipWindow: Window, stylesheet: string) => void;
   readonly onOpened: () => void;
   readonly onClosed: () => void;
   readonly reportFailure: (message: string, error: unknown) => void;
@@ -73,7 +72,7 @@ export interface PictureInPictureControllerDependencies<TWindow> {
   readonly windowSize: () => WindowSize;
   readonly loadStylesheet: () => Promise<string>;
   readonly renderLoadingShell: (pipWindow: TWindow) => void;
-  readonly injectStylesheet: (pipWindow: TWindow, stylesheet: string) => void | Promise<void>;
+  readonly injectStylesheet: (pipWindow: TWindow, stylesheet: string) => void;
   readonly closeWindow: (pipWindow: TWindow) => void;
   readonly observePageHide: (pipWindow: TWindow, listener: () => void) => void;
   readonly reportFailure: (message: string, error: unknown) => void;
@@ -82,6 +81,5 @@ export interface PictureInPictureControllerDependencies<TWindow> {
 
 export type PictureInPictureCapability<TWindow = Window> =
   | { readonly kind: "supported"; readonly api: DocumentPictureInPicture<TWindow> }
-  | { readonly kind: "scripted-window" }
   | { readonly kind: "missing" }
   | { readonly kind: "malformed" };

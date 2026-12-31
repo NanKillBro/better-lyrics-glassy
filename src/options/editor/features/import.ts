@@ -1,7 +1,6 @@
 import { saveCustomCss } from "@core/customCss";
 import { t } from "@core/i18n";
 import { editorStateManager } from "../core/state";
-import { broadcastRICSToTabs } from "@/options/editor/features/storage";
 import { hideThemeName, updateThemeSelectorButton } from "./themes";
 import { errorEditor, logEditor } from "@core/logger";
 import { toast } from "@/ui/toast";
@@ -13,16 +12,54 @@ export const generateDefaultFilename = (): string => {
 };
 
 export const saveCSSToFile = (css: string, defaultFilename: string): void => {
-  downloadFile(css, defaultFilename);
+  chrome.permissions.contains({ permissions: ["downloads"] }, hasPermission => {
+    if (hasPermission) {
+      downloadFile(css, defaultFilename);
+    } else {
+      chrome.permissions.request({ permissions: ["downloads"] }, granted => {
+        if (granted) {
+          downloadFile(css, defaultFilename);
+        } else {
+          fallbackSaveMethod(css, defaultFilename);
+        }
+      });
+    }
+  });
 };
 
 const downloadFile = (content: string, defaultFilename: string): void => {
   const blob = new Blob([content], { type: "application/octet-stream" });
   const url = URL.createObjectURL(blob);
 
+  if (chrome.downloads) {
+    chrome.downloads
+      .download({
+        url: url,
+        filename: defaultFilename,
+        saveAs: true,
+      })
+      .then(() => {
+        toast.info(t("editor_alert_saveDialogOpened"));
+        URL.revokeObjectURL(url);
+      })
+      .catch(error => {
+        errorEditor("Theme file save failed:", error);
+        toast.error(t("options_alert_fileSaveFailed"));
+        URL.revokeObjectURL(url);
+      });
+  } else {
+    fallbackSaveMethod(content, defaultFilename);
+  }
+};
+
+const fallbackSaveMethod = (content: string, defaultFilename: string): void => {
+  const blob = new Blob([content], { type: "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
+
   const a = document.createElement("a");
   a.href = url;
   a.download = defaultFilename;
+
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -79,7 +116,6 @@ class ImportManager {
       updateThemeSelectorButton();
 
       logEditor(` Step 2: Incrementing save count`);
-      editorStateManager.incrementSaveCount();
       editorStateManager.setIsSaving(true);
 
       try {
@@ -89,18 +125,14 @@ class ImportManager {
         logEditor(` Step 4: Saving to storage`);
         const result = await saveCustomCss(css);
 
-        if (!result.success || !result.strategy) {
+        if (!result.success) {
           throw new Error(`Storage save failed: ${result.error?.message || "Unknown error"}`);
         }
-
-        logEditor(` Step 5: Sending update message`);
-        await broadcastRICSToTabs(css, result.strategy);
 
         logEditor(` Import completed successfully`);
         toast.success(t("editor_alert_imported", filename));
       } finally {
         editorStateManager.setIsSaving(false);
-        editorStateManager.resetSaveCount();
       }
     });
   }

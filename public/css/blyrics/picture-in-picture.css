@@ -33,19 +33,6 @@ body {
   background: transparent;
 }
 
-.blyrics-pip-window-chrome {
-  position: fixed;
-  z-index: 3;
-  inset: 0 0 auto;
-  height: 32px;
-  pointer-events: none;
-  -webkit-app-region: drag;
-}
-
-.blyrics-pip-shell[data-scripted-window] .blyrics-pip-artwork__chrome {
-  -webkit-app-region: no-drag;
-}
-
 /* Two stacked layers rather than one background image, because background-image
    cannot be transitioned. The group opacity sits on the WRAPPER so the pair
    composites exactly once: two layers at 55% each would read as 80% through the
@@ -60,6 +47,16 @@ body {
   opacity: 0.55;
   pointer-events: none;
   transition: opacity 0.4s ease;
+}
+
+.blyrics-pip-background {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: opacity 0.5s ease-out;
 }
 
 .blyrics-pip-backdrop__layer {
@@ -877,18 +874,6 @@ body {
   overflow: visible !important;
 }
 
-.blyrics-pip-lyrics .blyrics-container[data-no-lyrics="true"] {
-  display: flex;
-  min-height: 100%;
-  flex-direction: column;
-  justify-content: center;
-  padding-block: 0 !important;
-}
-
-:where(.blyrics-pip-lyrics .blyrics-container) {
-  --blyrics-scroll-timing-offset: 0.5s;
-}
-
 .blyrics-pip-lyrics .blyrics-container > div,
 .blyrics-pip-lyrics .blyrics-container > .blyrics-credits {
   margin-inline: 0 !important;
@@ -1463,6 +1448,8 @@ body {
 }
 
 .blyrics-pip-shell[data-layout="stage"] {
+  /* The renderer's default lyric size (LYRIC_FONT_REM): it does not read a theme's :root value. */
+  --blyrics-font-size: 3rem;
   --blyrics-pip-stage-width: min(100vw, 100vh * (var(--blyrics-pip-video-aspect, 16 / 9)));
   --blyrics-pip-stage-height: min(100vh, 100vw / (var(--blyrics-pip-video-aspect, 16 / 9)));
   --blyrics-pip-progress-inset: 12px;
@@ -1528,7 +1515,6 @@ body {
 }
 
 .blyrics-pip-shell[data-layout="stage"] #blyrics-karaoke .blyrics-karaoke__card-credit:not(:empty) {
-  margin-top: 0.125rem !important;
   display: -webkit-box;
   max-width: 100%;
   white-space: normal;

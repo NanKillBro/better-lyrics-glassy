@@ -1,8 +1,6 @@
-/* Rule ẩn con trỏ (`... * { cursor: none }`) đã chuyển sang mergetheme.js —
-   xem NANKILL_FS_CURSOR_CSS. Subject `*` không có bucket key nên Blink phải
-   thử lại nó với mọi element trong mọi lần recalc style, kể cả khi không hề
-   fullscreen. Giờ stylesheet đó chỉ được chèn khi #layout[player-fullscreened],
-   nên ngoài fullscreen chi phí bằng 0 và trong fullscreen hành vi y như cũ. */
+#layout[player-fullscreened]:not([blyrics-dfs])[cursor-hidden]:not([show-fullscreen-controls]) * {
+  cursor: none !important;
+}
 
 ytmusic-player-page:not([is-mweb-modernization-enabled])[player-fullscreened]:not([blyrics-dfs], [blyrics-karaoke])
 #player.ytmusic-player-page {
@@ -103,15 +101,7 @@ ytmusic-player-page:not([blyrics-dfs], [blyrics-karaoke])[blyrics-video-mode] #a
   padding-bottom: 10px;
 }
 
-/* Hide the fullscreen media buttons without hiding the window itself: visibility:hidden
-   on #song-media-window also removes the tap catcher from hit-testing, so a tap lands on
-   <video>, where YTM runs both its own tap handler (pause) and the player's click handler
-   (delayed play) — one tap then pauses and immediately resumes. */
-ytmusic-player-page[player-fullscreened]:not([blyrics-dfs]) #song-media-window {
-  visibility: visible;
-}
-
-ytmusic-player-page[player-fullscreened]:not([blyrics-dfs]) #song-media-window > * {
+ytmusic-player-page[player-fullscreened]:not([blyrics-dfs]) #song-media-window .top-row-buttons {
   visibility: hidden;
 }
 
@@ -291,27 +281,11 @@ ytmusic-player-bar[player-fullscreened]:not([blyrics-dfs]) #play-pause-button>.y
     height: 32px;
 }
 
-/* Fix YTM A/B test: player bar not auto-hiding. YTM's is-player-bar-slide-up-animation-enabled
-   animates the bar with fill: both, and a forwards fill outranks author declarations — including
-   YTM's own opacity: 0 — so the bar stopped auto-hiding. Suppressing the animation fixes that,
-   but it also removed the only thing that raised the bar, so both states are stated below. */
+/* Fix YTM A/B test: player bar not auto-hiding */
+
 ytmusic-app-layout[player-fullscreened]:not([blyrics-dfs]) > [slot="player-bar"] {
   animation: none !important;
   width: 100%;
-}
-
-/* Reveal: YTM still toggles show-fullscreen-controls on mousemove, and the 0.3s opacity
-   transition comes from YTM's own base rule. No !important, so YTM keeps the final say. */
-ytmusic-app-layout[player-fullscreened]:not([blyrics-dfs])[show-fullscreen-controls]
-  > [slot="player-bar"] {
-  opacity: 1;
-}
-
-/* Hidden means hidden — the bar was invisible but still taking clicks. YTM reveals on document
-   mousemove, which still fires with the bar out of the hit-test, so this cannot block it. */
-ytmusic-app-layout[player-fullscreened]:not([blyrics-dfs]):not([show-fullscreen-controls])
-  > [slot="player-bar"] {
-  pointer-events: none;
 }
 
 /* Top-anchored Unison dock: tab header is hidden in fullscreen, so no 48px buffer needed */

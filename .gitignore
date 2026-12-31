@@ -1,6 +1,4 @@
 dist/
-!vendor/braccato-core-glassy/dist/
-!vendor/braccato-core-glassy/dist/**
 .DS_Store
 # build*.sh
 # bump-ver.sh
@@ -33,4 +31,3 @@ sourcemaps_for_upload/*
 # extension.js local session state
 .extension-js
 /src/core/generated/defaultTheme.ts
-/src/core/generated/glassyTheme.ts

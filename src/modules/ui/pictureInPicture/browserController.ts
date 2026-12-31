@@ -4,20 +4,15 @@ import { versionedStylesheetUrl } from "@core/extensionStylesheet";
 import { t } from "@core/i18n";
 import { getStorage } from "@core/storage";
 import { getArtworkMetadata } from "@modules/lyrics/requestSniffer/requestSniffer";
-import { getPrefetchedNextSong } from "@modules/ui/observer";
-import { requestAnimationLoopSync } from "@modules/ui/idleTickSuspension";
 import { resumeAllAutoscroll } from "@modules/ui/lyricsRenderer";
 import { rendererWasmDataUrl } from "@modules/ui/rendererWasm";
 import { isThemeFont, requestLyricFont } from "@modules/ui/lyricFont";
-import { invalidateViewVisibilityCache } from "@modules/ui/visibilityCache";
-import { getPictureInPictureCapability } from "@modules/ui/pictureInPicture/capability";
 import { onSignal, sendFont, sendInit, sendMetadata } from "@modules/ui/pictureInPicture/bridge";
 import { createGatedToggle } from "@modules/ui/pictureInPicture/controller";
 import { AD_UP_NEXT_SLOT } from "@modules/ui/pictureInPicture/intermissionText";
 import { CONTRIBUTOR_CREDIT_LABEL_KEYS } from "@modules/lyrics/contributorCredit";
 import { publishPictureInPictureLyrics } from "@modules/ui/pictureInPicture/lyricsPublisher";
 import { DEFAULT_ARTWORK_TRANSITION, DEFAULT_TEXT_TRANSITION } from "@modules/ui/pictureInPicture/lyricsView";
-import { preloadFastPipNextArtwork } from "@modules/ui/pictureInPicture/fastArtwork";
 import { createPictureInPictureHost } from "@modules/ui/pictureInPicture/pipHost";
 import { DEFAULT_WINDOW_LAYOUT } from "@modules/ui/pictureInPicture/windowSize";
 import type { PictureInPictureToggle, PictureInPictureViewDependencies } from "@modules/ui/pictureInPicture/types";
@@ -38,7 +33,6 @@ const PIP_STRING_KEYS = [
   "picture_in_picture_adPlaying",
   "picture_in_picture_adUpNext",
   "unison_song",
-  "options_display_pipWindow",
   "options_display_videoTab",
   "ui_close",
   ...Object.values(CONTRIBUTOR_CREDIT_LABEL_KEYS),
@@ -77,7 +71,6 @@ const PIP_SETTING_DEFAULTS = {
 const isolatedViewDependencies: PictureInPictureViewDependencies = {
   translate: t,
   getArtworkMetadata,
-  isFastArtworkEnabled: () => AppState.isFastPipArtworkEnabled,
   resetScrollResume: resumeAllAutoscroll,
   get log(): LogSink {
     return logCore;
@@ -86,8 +79,6 @@ const isolatedViewDependencies: PictureInPictureViewDependencies = {
 
 function markPictureInPictureOpened(): void {
   AppState.isPictureInPictureOpen = true;
-  invalidateViewVisibilityCache();
-  requestAnimationLoopSync();
   // The window builds from the lyrics the fetch retains, so a song that never got as far as an
   // injection has to be asked for now, whichever side panel tab the user is on.
   if (!AppState.areLyricsLoaded || AppState.lastLoadedVideoId !== AppState.lastVideoId) {
@@ -96,23 +87,10 @@ function markPictureInPictureOpened(): void {
   // A window opened mid-song has to be given the lyrics that are already on screen; nothing else
   // will publish them until the next injection.
   publishPictureInPictureLyrics();
-  if (AppState.isFastPipArtworkEnabled && AppState.lastVideoId) {
-    const prefetchedNext = getPrefetchedNextSong();
-    if (prefetchedNext) {
-      void preloadFastPipNextArtwork({
-        currentVideoId: AppState.lastVideoId,
-        prefetchedNext,
-        getArtworkMetadata,
-        isPipOpen: () => AppState.isPictureInPictureOpen,
-      });
-    }
-  }
 }
 
 function markPictureInPictureClosed(): void {
   AppState.isPictureInPictureOpen = false;
-  invalidateViewVisibilityCache();
-  requestAnimationLoopSync();
 }
 
 function injectStylesheet(pipWindow: Window, stylesheet: string): void {
@@ -149,14 +127,7 @@ const activeController: PictureInPictureToggle = delegatesToPageWorld
       videoEnabled: () => storedVideoEnabled,
       karaokeEnabled: () => storedKaraokeEnabled,
       windowLayout: () => storedWindowLayout,
-      // Keep the Electron window distinct from native browser PiP: window managers (and user
-      // rules such as Hyprland's keep_aspect_ratio) match native PiP windows by this title.
-      windowTitle: () =>
-        t(
-          getPictureInPictureCapability(window).kind === "scripted-window"
-            ? "options_display_pipWindow"
-            : "picture_in_picture_open"
-        ),
+      windowTitle: () => t("picture_in_picture_open"),
       lyricsStylesheetUrl: () => versionedStylesheetUrl(LYRIC_STYLESHEET_PATH),
       loadStylesheet,
       injectStylesheet,
@@ -231,7 +202,7 @@ export function publishPictureInPictureResources(): void {
       marqueeEnabled: items.pipMarqueeEnabled !== false,
       progressBarEnabled: items.pipProgressBarEnabled !== false,
       videoEnabled: items.pipVideoEnabled !== false,
-      karaokeEnabled: items.isKaraokeEnabled === true,
+      karaokeEnabled: items.isKaraokeEnabled !== false,
       windowLayout: String(items.pipWindowLayout),
       logsEnabled: items.isLogsEnabled !== false,
       rendererWasm,
@@ -287,13 +258,13 @@ export function initializePictureInPictureAutoRestore(): void {
 
   if (delegatesToPageWorld) {
     getStorage(PIP_SETTING_DEFAULTS, items => {
-      isPictureInPictureEnabled = Boolean(items.isPictureInPictureEnabled);
+      isPictureInPictureEnabled = items.isPictureInPictureEnabled !== false;
     });
 
     storageChangeListener = (changes, areaName) => {
-      if (areaName !== "local" && areaName !== "sync") return;
+      if (areaName !== "sync") return;
       if (changes.isPictureInPictureEnabled) {
-        isPictureInPictureEnabled = Boolean(changes.isPictureInPictureEnabled.newValue);
+        isPictureInPictureEnabled = changes.isPictureInPictureEnabled.newValue !== false;
       }
       if (Object.keys(PIP_SETTING_DEFAULTS).some(key => changes[key])) {
         publishPictureInPictureResources();
@@ -304,7 +275,7 @@ export function initializePictureInPictureAutoRestore(): void {
   }
 
   getStorage(PIP_SETTING_DEFAULTS, items => {
-    isPictureInPictureEnabled = Boolean(items.isPictureInPictureEnabled);
+    isPictureInPictureEnabled = items.isPictureInPictureEnabled !== false;
     if (items.isPictureInPictureAutoRestoreEnabled) armAutoRestore();
     storedArtworkTransition = items.pipArtworkTransition;
     storedTextTransition = items.pipTextTransition;
@@ -316,10 +287,10 @@ export function initializePictureInPictureAutoRestore(): void {
   });
 
   storageChangeListener = (changes, areaName) => {
-    if (areaName !== "local" && areaName !== "sync") return;
+    if (areaName !== "sync") return;
 
     if (changes.isPictureInPictureEnabled) {
-      isPictureInPictureEnabled = Boolean(changes.isPictureInPictureEnabled.newValue);
+      isPictureInPictureEnabled = changes.isPictureInPictureEnabled.newValue !== false;
       if (!isPictureInPictureEnabled) {
         disarmAutoRestore();
         if (activeController.isOpen()) activeController.toggle();

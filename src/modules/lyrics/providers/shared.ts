@@ -5,12 +5,12 @@ import {
   PROVIDER_CONFIGS,
   PROVIDER_SWITCHED_LOG,
 } from "@constants";
-import { getTransientStorage, setTransientStorage } from "@core/storage";
-import unified from "./unified";
-import ytLyrics, { type YTLyricSourceResult } from "./yt";
-import { ytCaptions } from "./ytCaptions";
-import unison, { type UnisonData } from "@modules/lyrics/providers/unison";
-import { mergePreferredProviders } from "./providerList";
+import { peekTransientStorage, setTransientEntries, type TransientEntry } from "@core/storage";
+import unified, { type MANAGED_KEYS } from "@modules/lyrics/providers/unified";
+import ytLyrics, { type YTLyricSourceResult } from "@modules/lyrics/providers/yt";
+import { ytCaptions } from "@modules/lyrics/providers/ytCaptions";
+import unison, { type UNISON_KEYS, type UnisonData } from "@modules/lyrics/providers/unison";
+import { mergePreferredProviders } from "@modules/lyrics/providers/providerList";
 import { logCore } from "@core/logger";
 /** Current version of the lyrics cache format */
 const LYRIC_CACHE_VERSION = "2.2.0";
@@ -49,9 +49,7 @@ interface AudioTrackData {
 interface LyricSource {
   filled: boolean;
   resultCached: boolean;
-  lastLoadFromCache?: boolean;
   lyricSourceResult: LyricSourceResult | YTLyricSourceResult | null;
-  lyricSourceFiller: (providerParameters: ProviderParameters) => Promise<void>;
 }
 
 export interface LyricSourceResult {
@@ -109,6 +107,8 @@ export interface ProviderParameters {
   album: string | null;
   sourceMap: SourceMapType;
   alwaysFetchMetadata: boolean;
+  /** The queued song can receive YouTube lyrics early. Its timeout starts when playback does. */
+  whenPlaying?: Promise<void>;
   signal: AbortSignal;
 }
 
@@ -120,7 +120,6 @@ const defaultPreferredProviderList: LyricSourceKey[] = [...PROVIDER_CONFIGS]
   .sort((a, b) => a.priority - b.priority)
   .map(p => p.key) as LyricSourceKey[];
 
-// Providers that stay available in the sources list but start disabled on a fresh profile.
 const defaultDisabledProviders = new Set<LyricSourceKey>(["yt-captions"]);
 const defaultProviderSettings = defaultPreferredProviderList.map(key =>
   defaultDisabledProviders.has(key) ? `d_${key}` : key
@@ -134,7 +133,7 @@ export let providerPriority: LyricSourceKey[] = [];
 
 let hasInitializedProviders = false;
 
-export function initProviders(): void {
+export function initProviders(preferred: string[] | null): void {
   if (hasInitializedProviders) {
     return;
   }
@@ -150,86 +149,63 @@ export function initProviders(): void {
   };
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.preferredProviderList) {
+    if ((area === "sync" || area === "local") && changes.preferredProviderList) {
       updateProvidersList(changes.preferredProviderList.newValue as string[] | null);
     }
   });
 
-  chrome.storage.local.get({ preferredProviderList: null }, function (items) {
-    updateProvidersList(items.preferredProviderList as string[] | null);
-  });
+  updateProvidersList(preferred);
 }
 
-const sourceKeyToFillFn = {
-  "binimum-richsynced": (p: ProviderParameters) => unified(p, "binimum-richsynced"),
-  "binimum-synced": (p: ProviderParameters) => unified(p, "binimum-synced"),
-  "spicy-richsynced": (p: ProviderParameters) => unified(p, "spicy-richsynced"),
-  "spicy-synced": (p: ProviderParameters) => unified(p, "spicy-synced"),
-  "bLyrics-richsynced": (p: ProviderParameters) => unified(p, "bLyrics-richsynced"),
-  "bLyrics-synced": (p: ProviderParameters) => unified(p, "bLyrics-synced"),
-  "unison-richsynced": unison,
-  "unison-wordsynced": unison,
-  "unison-synced": unison,
-  "unison-plain": unison,
-  "lrclib-synced": (p: ProviderParameters) => unified(p, "lrclib-synced"),
-  "lrclib-plain": (p: ProviderParameters) => unified(p, "lrclib-plain"),
-  "yt-captions": ytCaptions,
-  "yt-lyrics": ytLyrics,
-  "legato-synced": (p: ProviderParameters) => unified(p, "legato-synced"),
-  "portato-richsynced": (p: ProviderParameters) => unified(p, "portato-richsynced"),
-  metadata: (p: ProviderParameters) => unified(p, "metadata" as LyricSourceKey),
-} as const;
-
-export type LyricSourceKey = Readonly<keyof typeof sourceKeyToFillFn>;
+export type LyricSourceKey = (typeof MANAGED_KEYS)[number] | (typeof UNISON_KEYS)[number] | "yt-captions" | "yt-lyrics";
 
 export function newSourceMap(): SourceMapType {
-  function mapValues<T extends object, U>(obj: T, fn: (value: T[keyof T], key: keyof T) => U): { [K in keyof T]: U } {
-    return Object.fromEntries(
-      Object.entries(obj).map(([key, value]) => [key, fn(value as T[keyof T], key as keyof T)])
-    ) as { [K in keyof T]: U };
+  const sources = {} as SourceMapType;
+  for (const key of [...LYRIC_SOURCE_KEYS, "metadata"] as const) {
+    sources[key] = { filled: false, lyricSourceResult: null, resultCached: false };
   }
-
-  return mapValues(sourceKeyToFillFn, filler => ({
-    filled: false,
-    lyricSourceResult: null,
-    resultCached: false,
-    lyricSourceFiller: filler,
-  }));
+  return sources;
 }
 
 /** Unison keeps one cache entry per song (see unison.ts) so a changed lyric can move between its keys. */
 const usesPerKeyCache = (provider: LyricSourceKey) => !provider.startsWith("unison");
 
-export async function saveLyricsToCache(providerParameters: ProviderParameters, provider: LyricSourceKey) {
-  let source = providerParameters.sourceMap[provider];
-  if (!usesPerKeyCache(provider)) return;
-  if (source.filled && !source.resultCached && !source.lyricSourceResult && provider !== "metadata") {
-    source.resultCached = true;
-    const cacheKey = `blyrics_${providerParameters.videoId}_${provider}`;
-    await setTransientStorage(
-      cacheKey,
-      JSON.stringify({ version: LYRIC_CACHE_VERSION, missing: true }),
-      LYRICS_NEGATIVE_CACHE_TTL_MS
-    );
-    logCore("Lyrics cache SAVE", provider, "negative");
-    return;
-  }
+// The prefetch and the live view can be reading the same persistent entry.
+const cacheReaders = new Map<string, number>();
 
-  if (
-    source.filled &&
-    !source.resultCached &&
-    source.lyricSourceResult &&
-    source.lyricSourceResult.cacheAllowed !== false
-  ) {
+const missing = JSON.stringify({ version: LYRIC_CACHE_VERSION, missing: true });
+
+export function saveLyricsToCache(params: ProviderParameters, providers: readonly LyricSourceKey[]): Promise<void> {
+  const batch: TransientEntry[] = [];
+  for (const key of providers) {
+    const source = params.sourceMap[key];
+    if (!usesPerKeyCache(key) || !source.filled || source.resultCached) continue;
+    const result = source.lyricSourceResult;
+    if (result?.cacheAllowed === false) continue;
+    const cacheKey = `blyrics_${params.videoId}_${key}`;
+    if (!result && (key === "metadata" || cacheReaders.has(cacheKey))) continue;
+    const value = result ? JSON.stringify({ version: LYRIC_CACHE_VERSION, ...result }) : missing;
     source.resultCached = true;
-    const cacheKey = `blyrics_${providerParameters.videoId}_${provider}`;
-    let versionedData = {
-      version: LYRIC_CACHE_VERSION,
-      ...source.lyricSourceResult,
-    };
-    await setTransientStorage(cacheKey, JSON.stringify(versionedData), LYRICS_CACHE_TTL_MS);
-    logCore("Lyrics cache SAVE", provider, "positive");
+    batch.push([cacheKey, value, result ? LYRICS_CACHE_TTL_MS : LYRICS_NEGATIVE_CACHE_TTL_MS]);
   }
+  return setTransientEntries(batch);
+}
+
+/** Cancelling a join releases only that caller. The stream owner wakes everyone when it stops. */
+export function waitForProvider(waiters: Set<() => void>, signal?: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    if (!signal) {
+      waiters.add(resolve);
+      return;
+    }
+    const done = () => {
+      waiters.delete(done);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    waiters.add(done);
+    signal.addEventListener("abort", done, { once: true });
+  });
 }
 
 const inFlight = new WeakMap<LyricSource, Promise<LyricSourceResult | null>>();
@@ -256,42 +232,64 @@ export function settledLyrics(providerParameters: ProviderParameters, sourceName
   return inFlight.get(providerParameters.sourceMap[sourceName]) ?? Promise.resolve();
 }
 
+// Let the first provider answer immediately. Batch the others starting in the same turn
+// so a large cache hit cannot delay the first result or leak into a later refresh.
+let reads: { keys: Set<string>; entries: Promise<Record<string, unknown>> } | undefined;
+
+function cachedSource(key: string) {
+  if (!reads) {
+    const keys = new Set<string>();
+    const entries = Promise.resolve().then(() => {
+      reads = undefined;
+      return keys.size ? chrome.storage.local.get([...keys]) : {};
+    });
+    reads = { keys, entries };
+    return peekTransientStorage(key, false);
+  }
+  reads.keys.add(key);
+  return peekTransientStorage(key, false, reads.entries);
+}
+
 async function fetchLyrics(
   providerParameters: ProviderParameters,
   sourceName: LyricSourceKey
 ): Promise<LyricSourceResult | null> {
-  let lyricSource = providerParameters.sourceMap[sourceName];
-  if (!lyricSource.filled) {
-    // Check cache first
-    const cacheKey = `blyrics_${providerParameters.videoId}_${sourceName}`;
-    const cachedData = usesPerKeyCache(sourceName) ? await getTransientStorage(cacheKey) : null;
-    if (cachedData) {
-      const data = JSON.parse(cachedData);
-      if (data && data.version && data.version === LYRIC_CACHE_VERSION) {
-        lyricSource.filled = true;
-        lyricSource.resultCached = true;
-        logCore("Lyrics cache HIT", sourceName, providerParameters.videoId, data.missing === true ? "(negative)" : "");
-        lyricSource.lastLoadFromCache = true;
-        if (data.missing === true) {
-          lyricSource.lyricSourceResult = null;
-          return null;
+  const source = providerParameters.sourceMap[sourceName];
+  if (source.filled || providerParameters.signal.aborted) return source.lyricSourceResult;
+
+  if (usesPerKeyCache(sourceName)) {
+    const key = `blyrics_${providerParameters.videoId}_${sourceName}`;
+    cacheReaders.set(key, (cacheReaders.get(key) ?? 0) + 1);
+    const cached = await cachedSource(key);
+    const remaining = cacheReaders.get(key)! - 1;
+    if (remaining) cacheReaders.set(key, remaining);
+    else cacheReaders.delete(key);
+    // Live lyrics win. A stream ending without this provider must still allow
+    // its already-started cache read to finish before storing a miss.
+    if (source.lyricSourceResult || providerParameters.signal.aborted) return source.lyricSourceResult;
+    if (cached?.value) {
+      try {
+        const data = JSON.parse(cached.value);
+        if (data?.version === LYRIC_CACHE_VERSION) {
+          source.filled = source.resultCached = true;
+          source.lyricSourceResult = data.missing === true ? null : data;
+          return source.lyricSourceResult;
         }
-        lyricSource.lyricSourceResult = data;
-        return data;
+      } catch (error) {
+        logCore(error);
       }
     }
-
-    logCore("Lyrics cache MISS", sourceName, providerParameters.videoId);
-    lyricSource.lastLoadFromCache = false;
-    await lyricSource.lyricSourceFiller(providerParameters);
+    if (source.filled) {
+      void saveLyricsToCache(providerParameters, [sourceName]);
+      return null;
+    }
   }
 
-  // Save result to cache for each provider
-  await Promise.allSettled(
-    defaultPreferredProviderList.map(async provider => {
-      await saveLyricsToCache(providerParameters, provider);
-    })
-  );
-
-  return lyricSource.lyricSourceResult;
+  if (!usesPerKeyCache(sourceName)) await unison(providerParameters);
+  else if (sourceName === "yt-lyrics" || sourceName === "yt-captions") {
+    if (sourceName === "yt-lyrics") await ytLyrics(providerParameters);
+    else await ytCaptions(providerParameters);
+    await saveLyricsToCache(providerParameters, [sourceName]);
+  } else await unified(providerParameters, sourceName);
+  return source.lyricSourceResult;
 }

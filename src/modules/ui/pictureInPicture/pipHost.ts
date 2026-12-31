@@ -1,29 +1,16 @@
-import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
-import { FOOTER_CLASS, LYRICS_HOST_RECHECK_MS, PLAYBACK_WAKE_LEAD_MS, PLAYER_TIME_EVENT } from "@constants";
-import { FOOTER_EMPTY_ATTR } from "@modules/settings/footerSettings";
 import {
-  applyInstrumentalStyleAttribute,
-  INSTRUMENTAL_STYLE_ATTR,
-  readInstrumentalStyle,
-} from "@modules/settings/instrumentalStyle";
-import {
-  AUTO_HIDE_INSTRUMENTAL_BG_ATTR,
-  initActiveReveal,
-  refreshActiveRevealInstrumental,
-  syncActiveReveal,
-} from "@modules/ui/activeReveal";
-import {
-  readRendererMode,
-  registerPipBaseProperties,
-  syncPipRendererMode,
-  WEBGL_LYRICS_ATTR,
-} from "@modules/ui/rendererMode";
+  FOOTER_CLASS,
+  LYRICS_HOST_RECHECK_MS,
+  PIP_OPEN_ATTRIBUTE,
+  PIP_VISIBLE_ATTRIBUTE,
+  PLAYBACK_WAKE_LEAD_MS,
+  PLAYER_TIME_EVENT,
+} from "@constants";
 import { translateContributorCreditLabels } from "@modules/lyrics/contributorCredit";
 import type { PlayerDetails } from "@core/appState";
 import { applyLyricDecorations } from "@modules/lyrics/lyricDecorations";
-import type { Lyric } from "@braccato/core";
-import { createLyricsView, type LyricsView } from "@modules/ui/lyricsRenderer";
-import { setVideoQualityBoost } from "@modules/settings/videoQuality";
+import { createLyricsView } from "@modules/ui/lyricsRenderer";
+import { VIDEO_QUALITY_BOOST_EVENT } from "@modules/settings/videoQuality";
 import { shouldShowWindowStage } from "@modules/karaoke/gate";
 import { createKaraokeStage, type KaraokeStage } from "@modules/karaoke/stage";
 import { lyricTime } from "@modules/ui/playerControls/playhead";
@@ -49,24 +36,25 @@ import {
   withWindowFrame,
 } from "@modules/ui/pictureInPicture/windowSize";
 
-const PIP_OPEN_ATTRIBUTE = "blyrics-pip-open";
-const PIP_VISIBLE_ATTRIBUTE = "blyrics-pip-visible";
 const FOOTER_SOURCE_LINK_ID = "betterLyricsFooterLink";
 const STYLESHEET_REVEAL_TIMEOUT_MS = 1000;
 const WINDOW_FRAME_STORAGE_KEY = "blyrics-pip-window-frame";
 const NO_WINDOW_FRAME: WindowSize = { width: 0, height: 0 };
 const WINDOW_FRAME_SETTLE_MS = 1000;
 
-// Lines cross the bridge as JSON, so the array is new every time and only its contents can say
-// whether the song changed. Start time and text are enough: nothing else about a line moves without
-// one of them moving too.
-function hasSameLines(left: readonly Lyric[] | null, right: readonly Lyric[] | null): boolean {
-  if (left === right) return true;
-  if (!left || !right || left.length !== right.length) return false;
-  return left.every(
-    (line, index) => line.startTimeMs === right[index].startTimeMs && line.words === right[index].words
-  );
-}
+// Gecko ignores @property in a stylesheet that is cross-origin to the document, and ours are served
+// from moz-extension:// into a window of the page's own origin. An unregistered custom property
+// interpolates discretely, so the marquee snapped straight to its end offset and the highlight swipe
+// stepped instead of sweeping. Mirrors of the declarations in picture-in-picture.css and lyrics.css;
+// Chromium has already registered them from those sheets, where re-registering throws and is skipped.
+const ANIMATABLE_PROPERTIES: readonly PropertyDefinition[] = [
+  { name: "--blyrics-pip-marquee-shift", syntax: "<length>", inherits: true, initialValue: "0px" },
+  { name: "--blyrics-pip-marquee-fade-start", syntax: "<length>", inherits: true, initialValue: "0px" },
+  { name: "--blyrics-pip-marquee-fade-end", syntax: "<length>", inherits: true, initialValue: "0px" },
+  { name: "--blyrics-pip-marquee-alpha", syntax: "<number>", inherits: true, initialValue: "1" },
+  { name: "--lyric-transition-amount-start", syntax: "<number>", inherits: true, initialValue: "-0.2" },
+  { name: "--lyric-transition-amount-end", syntax: "<number>", inherits: true, initialValue: "-0.1" },
+];
 
 function hasTimedLyrics(payload: PictureInPictureLyricsPayload | null): boolean {
   return payload !== null && !payload.noLyrics && payload.syncType !== "none" && (payload.lyrics?.length ?? 0) > 0;
@@ -76,45 +64,29 @@ function suitsStage(payload: PictureInPictureLyricsPayload | null): boolean {
   return hasTimedLyrics(payload) || payload?.noLyrics === true;
 }
 
-function hasSameNames(left: readonly string[] = [], right: readonly string[] = []): boolean {
-  return left.length === right.length && left.every((name, index) => name === right[index]);
-}
-
 const stylesheetSettlements = new WeakMap<HTMLLinkElement, Promise<void>>();
 
 function whenStylesheetSettled(link: HTMLLinkElement): Promise<void> {
-  if (link.sheet) return Promise.resolve();
   let settlement = stylesheetSettlements.get(link);
   if (!settlement) {
     settlement = new Promise(resolve => {
-      const finish = (): void => {
-        link.removeEventListener("load", finish);
-        link.removeEventListener("error", finish);
-        resolve();
-      };
-      link.addEventListener("load", finish, { once: true });
-      link.addEventListener("error", finish, { once: true });
+      link.addEventListener("load", () => resolve(), { once: true });
+      link.addEventListener("error", () => resolve(), { once: true });
     });
     stylesheetSettlements.set(link, settlement);
   }
   return settlement;
 }
 
-async function revealWhenStyled(pipWindow: Window, onStyled: () => void): Promise<void> {
+function revealWhenStyled(pipWindow: Window, onStyled: () => void): void {
   const links = Array.from(pipWindow.document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
   const timeout = new Promise<void>(resolve => pipWindow.setTimeout(resolve, STYLESHEET_REVEAL_TIMEOUT_MS));
-  let revealedBeforeStyles = false;
-  const styled = Promise.all(
-    links.map(async link => {
-      await whenStylesheetSettled(link);
-      if (revealedBeforeStyles) onStyled();
-    })
-  );
-  const isStyled = await Promise.race([styled.then(() => true), timeout.then(() => false)]);
-  pipWindow.document.documentElement.style.removeProperty("visibility");
-  onStyled();
-  revealedBeforeStyles = !isStyled;
-  if (!isStyled) await styled;
+  const styled = Promise.all(links.map(whenStylesheetSettled));
+  void Promise.race([styled.then(() => true), timeout.then(() => false)]).then(isStyled => {
+    pipWindow.document.documentElement.style.removeProperty("visibility");
+    onStyled();
+    if (!isStyled) void styled.then(onStyled);
+  });
 }
 
 /**
@@ -128,12 +100,22 @@ function importSourceFooter(source: Element, targetDocument: Document): HTMLElem
   const sourceContainer = footer.querySelector(`#${FOOTER_SOURCE_LINK_ID}`)?.closest(`.${FOOTER_CLASS}__container`);
   if (!sourceContainer) return null;
 
-  footer.removeAttribute(FOOTER_EMPTY_ATTR);
   footer.replaceChildren(sourceContainer);
   for (const focusable of footer.querySelectorAll("a, button, [tabindex]")) {
     focusable.setAttribute("tabindex", "-1");
   }
   return footer;
+}
+
+function registerAnimatableProperties(pipWindow: Window): void {
+  const { CSS: pipCss } = pipWindow as Window & typeof globalThis;
+  for (const definition of ANIMATABLE_PROPERTIES) {
+    try {
+      pipCss.registerProperty(definition);
+    } catch {
+      // Already registered from the stylesheet. Expected on Chromium, and on a reopened window.
+    }
+  }
 }
 
 // Everything here touches only the page document and the Picture-in-Picture document, so it runs
@@ -143,23 +125,21 @@ export function createPictureInPictureHost(
   environment: PictureInPictureHostEnvironment
 ): PictureInPictureController<Window> {
   let activeView: PictureInPictureLyricsView | null = null;
-  let activeRenderer: LyricsView | null = null;
+  let activeRenderer: ReturnType<typeof createLyricsView> | null = null;
   let activeStage: KaraokeStage | null = null;
   let pendingStage: PictureInPictureLyricsPayload | null = null;
   let isStageShown = false;
   let isRescrollPending = false;
   let activeMirror: VideoMirror | null = null;
   let activeWindow: Window | null = null;
-  let rendererStylesReady = false;
   let lyricsPayload: PictureInPictureLyricsPayload | null = null;
-  let builtLines: readonly Lyric[] | null = null;
-  let builtSongwriters: readonly string[] | undefined;
+  let builtRevision: number | null = null;
   let clonedFooterSource: Element | null = null;
   let buildCount = 0;
   let syncFrame: number | null = null;
-  let rootAttrObserver: MutationObserver | null = null;
   let appliedTheme: PictureInPictureLyricsPayload["theme"] | undefined;
   let recheck: number | undefined;
+  let isQualityBoosted = false;
   let syncedLyricsFlag: PictureInPictureLyricsSynced | null = null;
   let playerVideoId: string | null = null;
   let windowFrame = readStoredWindowFrame();
@@ -256,15 +236,9 @@ export function createPictureInPictureHost(
   }
 
   function setQualityBoost(next: boolean): void {
-    setVideoQualityBoost("pip", next);
-  }
-
-  const DISABLE_STYLIZED_ANIMATIONS_ATTR = "blyrics-disable-stylized-animations";
-  const LEGACY_PIP_TICK_INTERVAL_MS = 20;
-
-  function stopRootAttrMirror(): void {
-    rootAttrObserver?.disconnect();
-    rootAttrObserver = null;
+    if (next === isQualityBoosted) return;
+    isQualityBoosted = next;
+    document.dispatchEvent(new CustomEvent(VIDEO_QUALITY_BOOST_EVENT, { detail: JSON.stringify(next) }));
   }
 
   function syncTheme() {
@@ -286,69 +260,12 @@ export function createPictureInPictureHost(
     return rebuild;
   }
 
-  function mirrorRootAttrs(pipWindow: Window, renderer: LyricsView): void {
-    stopRootAttrMirror();
-    const syncRootAttrs = (): void => {
-      const modeSync = syncPipRendererMode(
-        pipWindow,
-        document,
-        environment.lyricsStylesheetUrl(),
-        CUSTOM_THEME_STYLE_ID
-      );
-      const disabledStylized = document.documentElement.hasAttribute(DISABLE_STYLIZED_ANIMATIONS_ATTR);
-      pipWindow.document.documentElement.toggleAttribute(DISABLE_STYLIZED_ANIMATIONS_ATTR, disabledStylized);
-      const enabled = document.documentElement.hasAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR);
-      const autoHideChanged =
-        pipWindow.document.documentElement.hasAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR) !== enabled;
-      pipWindow.document.documentElement.toggleAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR, enabled);
-      const nextStyle = readInstrumentalStyle(document);
-      const styleChanged = readInstrumentalStyle(pipWindow.document) !== nextStyle;
-      applyInstrumentalStyleAttribute(pipWindow.document, nextStyle);
-      if (modeSync.changed) {
-        appliedTheme = undefined;
-        syncTheme();
-        if (modeSync.settled) {
-          void modeSync.settled.then(() => {
-            if (activeWindow === pipWindow) buildLyrics();
-          });
-        } else {
-          buildLyrics();
-        }
-        return;
-      }
-      if (styleChanged) {
-        renderer.refreshInstrumentalStyle?.();
-        activeStage?.refreshInstrumentalStyle?.();
-      }
-      if (autoHideChanged) {
-        syncActiveReveal(renderer);
-      } else if (styleChanged) {
-        refreshActiveRevealInstrumental(renderer);
-      }
-      if (autoHideChanged || styleChanged) {
-        tickLyrics(false);
-      }
-    };
-    syncRootAttrs();
-    rootAttrObserver = new MutationObserver(syncRootAttrs);
-    rootAttrObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: [
-        WEBGL_LYRICS_ATTR,
-        AUTO_HIDE_INSTRUMENTAL_BG_ATTR,
-        INSTRUMENTAL_STYLE_ATTR,
-        DISABLE_STYLIZED_ANIMATIONS_ATTR,
-      ],
-    });
-  }
-
   function injectLyricStyles(pipWindow: Window): void {
     const link = pipWindow.document.createElement("link");
     link.rel = "stylesheet";
     link.href = environment.lyricsStylesheetUrl();
     void whenStylesheetSettled(link);
     pipWindow.document.head.appendChild(link);
-    syncPipRendererMode(pipWindow, document, environment.lyricsStylesheetUrl(), CUSTOM_THEME_STYLE_ID);
   }
 
   function applySettings(view: PictureInPictureLyricsView): void {
@@ -366,11 +283,10 @@ export function createPictureInPictureHost(
   function buildLyrics(animate = false): void {
     const view = activeView;
     const renderer = activeRenderer;
-    if (!view || !renderer || !rendererStylesReady) return;
+    if (!view || !renderer) return;
 
     const lines = lyricsPayload?.lyrics ?? null;
-    builtLines = lines;
-    builtSongwriters = lyricsPayload?.songwriters;
+    builtRevision = lyricsPayload?.revision ?? null;
     const build = ++buildCount;
 
     const showLoader = (transition = false): void => {
@@ -390,15 +306,15 @@ export function createPictureInPictureHost(
     const mountLyrics = (): void => {
       if (build !== buildCount || activeView !== view) return;
       if (videoId !== null && view.videoId !== videoId) {
-        builtLines = null;
+        builtRevision = null;
         showLoader();
         return;
       }
-      // The container the copy hung off is about to go, so the next sync makes a fresh one.
       const payload = lyricsPayload;
-      clonedFooterSource = null;
+      if (animate) clonedFooterSource = null;
       renderer.setLyrics([...lines], {
         mount,
+        songKey: payload?.songKey,
         loaderVisible: false,
         noLyrics: payload?.noLyrics === true,
         language: payload?.language,
@@ -440,6 +356,7 @@ export function createPictureInPictureHost(
     pendingStage = null;
     stage.build({
       lyrics: [...payload.lyrics],
+      songKey: payload.songKey,
       language: payload.language,
       songwriters: payload.songwriters,
       contributors: payload.contributors,
@@ -530,10 +447,10 @@ export function createPictureInPictureHost(
     if (!payload?.lyrics || !snapshot) return countdownDelay;
 
     const wallTime = Date.now();
-    const currentTime = lyricTime(snapshot, wallTime);
+    const currentTime = lyricTime(snapshot, wallTime, payload.suppressZeroTimeUntil);
     // A reload reports zero before it reports the real time, and taking that at face value throws
     // the window to the first line and back. The side panel's driver drops the same frames.
-    if (currentTime === 0 && wallTime < payload.suppressZeroTimeUntil) return countdownDelay;
+    if (currentTime === null) return countdownDelay;
 
     const tickOptions = {
       eventCreationTime: wallTime,
@@ -546,7 +463,6 @@ export function createPictureInPictureHost(
       lineOffsetTrim: payload.lineOffsetTrim,
       passiveScrollEnabled: payload.passiveScrollEnabled,
     };
-    if (!rendererStylesReady) return countdownDelay;
     const delay = isStageShown && activeStage ? activeStage.tick(currentTime, tickOptions) : Infinity;
     if (isRescrollPending) {
       isRescrollPending = false;
@@ -573,9 +489,8 @@ export function createPictureInPictureHost(
         environment.reportFailure("Document Picture-in-Picture sync failed", error);
       }
       if (win !== activeWindow || syncFrame !== null) return;
-      const baseInterval = readRendererMode(win.document) ? LYRICS_HOST_RECHECK_MS : LEGACY_PIP_TICK_INTERVAL_MS;
       if (delay <= 0) requestSync();
-      else recheck = win.setTimeout(requestSync, Math.min(baseInterval, delay));
+      else recheck = win.setTimeout(requestSync, Math.min(LYRICS_HOST_RECHECK_MS, delay));
     });
   }
 
@@ -590,14 +505,12 @@ export function createPictureInPictureHost(
   document.addEventListener(PLAYER_TIME_EVENT, trackPlayerVideo);
 
   const unsubscribeLyrics = onLyrics(payload => {
+    const replacing = !!payload.songKey && payload.songKey === lyricsPayload?.songKey;
     lyricsPayload = payload;
     requestSync();
-    if (
-      syncTheme() ||
-      !hasSameLines(builtLines, payload.lyrics) ||
-      !hasSameNames(builtSongwriters, payload.songwriters)
-    ) {
-      buildLyrics(activeView?.isSwitchingMode !== true);
+    // Timing and decorations can change even when every line still has the same words.
+    if (syncTheme() || builtRevision !== payload.revision) {
+      buildLyrics(!replacing && activeView?.isSwitchingMode !== true);
       return;
     }
     activeRenderer?.setLanguage(payload.language);
@@ -617,7 +530,6 @@ export function createPictureInPictureHost(
 
   function renderLoadingShell(pipWindow: Window): void {
     activeWindow = pipWindow;
-    rendererStylesReady = false;
     learnWindowFrame(pipWindow);
     pipWindow.document.documentElement.style.visibility = "hidden";
     document.documentElement.setAttribute(PIP_OPEN_ATTRIBUTE, "");
@@ -625,7 +537,7 @@ export function createPictureInPictureHost(
     syncWindowVisibility();
     environment.onOpened();
     pipWindow.document.title = environment.windowTitle();
-    registerPipBaseProperties(pipWindow);
+    registerAnimatableProperties(pipWindow);
     injectLyricStyles(pipWindow);
     activeView = new PictureInPictureLyricsView(pipWindow, document, environment.view, liveWindowSize);
     const view = activeView;
@@ -674,14 +586,9 @@ export function createPictureInPictureHost(
       creditsLabel: environment.view.translate("lyrics_writtenBy"),
       host: createPictureInPictureLyricsHost(activeView, environment.view, () => isStageShown),
     });
-    initActiveReveal(activeRenderer, {
-      document: pipWindow.document,
-      isViewVisible: () => !isStageShown,
-      getScrollElement: () => activeView?.scrollElement ?? null,
-    });
-    mirrorRootAttrs(pipWindow, activeRenderer);
     syncTheme();
     applySettings(activeView);
+    buildLyrics();
     document.addEventListener(PLAYER_TIME_EVENT, requestSync);
     requestSync();
   }
@@ -694,7 +601,6 @@ export function createPictureInPictureHost(
     document.documentElement.removeAttribute(PIP_OPEN_ATTRIBUTE);
     environment.onClosed();
     document.removeEventListener(PLAYER_TIME_EVENT, requestSync);
-    stopRootAttrMirror();
     if (syncFrame !== null) pipWindow.cancelAnimationFrame(syncFrame);
     pipWindow.clearTimeout(recheck);
     recheck = undefined;
@@ -712,11 +618,9 @@ export function createPictureInPictureHost(
     activeRenderer = null;
     activeView = null;
     lyricsPayload = null;
-    builtLines = null;
-    builtSongwriters = undefined;
+    builtRevision = null;
     clonedFooterSource = null;
     activeWindow = null;
-    rendererStylesReady = false;
   }
 
   return new PictureInPictureController<Window>({
@@ -724,20 +628,12 @@ export function createPictureInPictureHost(
     windowSize: requestWindowSize,
     loadStylesheet: environment.loadStylesheet,
     renderLoadingShell,
-    injectStylesheet: async (pipWindow, stylesheet) => {
-      await environment.injectStylesheet(pipWindow, stylesheet);
-      if (activeWindow !== pipWindow) return;
-      await revealWhenStyled(pipWindow, () => {
+    injectStylesheet: (pipWindow, stylesheet) => {
+      environment.injectStylesheet(pipWindow, stylesheet);
+      revealWhenStyled(pipWindow, () => {
         if (activeWindow !== pipWindow) return;
-        const renderer = activeRenderer;
-        if (!renderer) return;
-        appliedTheme = undefined;
-        syncTheme();
-        rendererStylesReady = true;
-        buildLyrics();
         activeView?.syncStageTextScale();
         activeRenderer?.relayout();
-        tickLyrics(false);
       });
     },
     closeWindow: pipWindow => {

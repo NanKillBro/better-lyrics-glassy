@@ -1,39 +1,22 @@
 import { INITIALIZE_LOG } from "@constants";
-import { AppState } from "@core/appState";
-import { injectI18nCssVars, loadLocaleOverride, subscribeToLocaleChanges } from "@core/i18n";
-import { purgeExpiredKeys, saveCacheInfo } from "@core/storage";
+import { guardContentScriptGpu } from "@core/browser";
+import { injectI18nCssVars, subscribeToLocaleChanges } from "@core/i18n";
 import { prewarmAuthenticationToken } from "@modules/lyrics/providers/unified";
+import { initializeOffsets } from "@modules/ui/lyricsDock/offset";
 import { initProviders } from "@modules/lyrics/providers/shared";
 import { disposeKaraoke, syncKaraoke } from "@modules/karaoke/karaokeView";
-import { loadKaraokeSettings } from "@modules/karaoke/settings";
 import { setupRequestSniffer } from "@modules/lyrics/requestSniffer/requestSniffer";
 import { setupFullscreenWindowBridge } from "@modules/ui/fullscreenWindow/contentBridge";
-import {
-  applyLoggingSetting,
-  handleSettings,
-  hideCursorOnIdle,
-  hideDockOnIdleInFullscreen,
-  initPerformanceSettingsListener,
-  listenForPopupMessages,
-  loadDockSettings,
-  loadEndTimeModeSetting,
-  loadLyricOffsetSettings,
-  loadPassiveScrollSetting,
-  loadTranslationSettings,
-  onAlbumArtEnabled,
-} from "@modules/settings/settings";
+import { applyPlaybackSettings, listenForPopupMessages, loadInitialPlaybackSettings } from "@modules/settings/settings";
 import {
   cleanup as cleanupLyrics,
-  disposeAdObserver,
   injectHeadTags,
   hideDockWhenLyricsUnavailable,
   observeLyricsPageType,
-  reloadAlbumArt,
   setupAdObserver,
   setupFullscreenPlayerBarReveal,
   unmountDock,
 } from "@modules/ui/dom";
-import { disposeVisibilityCache } from "@modules/ui/visibilityCache";
 import { disposeThemeSongObserver, observeThemeSong } from "@modules/ui/themeSongCompat";
 import {
   disableInertWhenFullscreen,
@@ -58,7 +41,7 @@ import { disposeThemeTransitions } from "@modules/ui/themeTransitions";
 import { watchAnimatedArtwork } from "@modules/ui/animatedArtwork";
 import { watchPlayerBackground } from "@modules/ui/playerBackground";
 import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
-import { logCore, logError } from "@core/logger";
+import { logCore } from "@core/logger";
 import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityBridge";
 
 /**
@@ -66,62 +49,44 @@ import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityB
  * This method orchestrates the setup of logging, DOM injection, observers, settings,
  * storage, and lyric providers.
  */
-async function modify(
-  isDisposed: () => boolean,
-  onCleanup: (cleanup: () => void) => void
-): Promise<void> {
-  applyLoggingSetting();
-  await injectHeadTags();
-  if (isDisposed()) return;
+async function modify(signal: AbortSignal, rendererReady: Promise<void>): Promise<void> {
+  const settings = await loadInitialPlaybackSettings(signal, Promise.all([injectHeadTags(), rendererReady]));
+  if (signal.aborted) return;
   document.documentElement.toggleAttribute("data-lyrics-ytmusic", true);
   observeThemeSong();
-  await loadLocaleOverride();
-  if (isDisposed()) return;
   injectI18nCssVars();
-  subscribeToLocaleChanges(publishPictureInPictureResources);
+  subscribeToLocaleChanges(signal, publishPictureInPictureResources);
   publishPictureInPictureResources();
   setupAdObserver();
-  onCleanup(setupFullscreenWindowBridge());
-  onCleanup(initOfflineLyricsTab());
+  const stopFullscreenBridge = setupFullscreenWindowBridge();
+  const stopOfflineTab = initOfflineLyricsTab();
+  signal.addEventListener(
+    "abort",
+    () => {
+      stopFullscreenBridge();
+      stopOfflineTab();
+    },
+    { once: true }
+  );
   enableLyricsTab();
   observeLyricsPageType();
   hideDockWhenLyricsUnavailable();
   setupHomepageFullscreenHandler();
-  hideCursorOnIdle();
-  handleSettings();
   setupWakeLockForFullscreen();
-  loadTranslationSettings();
-  loadEndTimeModeSetting();
-  loadLyricOffsetSettings();
-  loadPassiveScrollSetting();
-  loadKaraokeSettings(syncKaraoke);
+  applyPlaybackSettings(settings);
+  initProviders(settings.preferredProviderList);
   onFullscreenChange(syncKaraoke, syncKaraoke);
-  loadDockSettings(hideDockOnIdleInFullscreen);
   subscribeToCustomStyles();
-  await purgeExpiredKeys();
-  await saveCacheInfo().catch(error => logError("Failed to save cache info:", error));
   listenForPopupMessages();
   lyricReloader();
   initializeLyrics();
   disableInertWhenFullscreen();
   setupAltHoverHandler();
-  initProviders();
   prewarmAuthenticationToken();
   setUpVideoModeListener();
   logCore(
     INITIALIZE_LOG,
     "background: rgba(10,11,12,1) ; color: rgba(214, 250, 214,1) ; padding: 0.5rem 0.75rem; border-radius: 0.5rem; font-size: 1rem; "
-  );
-
-  onAlbumArtEnabled(
-    () => {
-      AppState.shouldInjectAlbumArt = true;
-      reloadAlbumArt();
-    },
-    () => {
-      AppState.shouldInjectAlbumArt = false;
-      reloadAlbumArt();
-    }
   );
 }
 
@@ -130,25 +95,19 @@ async function modify(
  * Entry point for the BetterLyrics extension.
  */
 function init(): () => void {
+  guardContentScriptGpu(window);
+  const rendererReady = loadLyricsRenderer();
   const stopArtwork = watchAnimatedArtwork();
-  const stopBackground = watchPlayerBackground(() => loadLyricsRenderer());
+  const stopBackground = watchPlayerBackground(rendererReady);
   const stopAlbumFallback = watchAlbumFallback();
   const cleanupVideoQualitySettings = startVideoQualitySettingsBridge();
-  const cleanupPerformanceSettings = initPerformanceSettingsListener();
-  let disposed = false;
+  const controller = new AbortController();
+  initializeOffsets(controller.signal);
   let modifyStarted = false;
-  const modifyCleanups: Array<() => void> = [];
-  const registerModifyCleanup = (cleanup: () => void): void => {
-    if (disposed) {
-      cleanup();
-      return;
-    }
-    modifyCleanups.push(cleanup);
-  };
   const runModify = (): void => {
-    if (modifyStarted || disposed) return;
+    if (modifyStarted || controller.signal.aborted) return;
     modifyStarted = true;
-    void modify(() => disposed, registerModifyCleanup);
+    void modify(controller.signal, rendererReady);
   };
 
   initializePictureInPictureAutoRestore();
@@ -162,14 +121,8 @@ function init(): () => void {
   const cleanupRequestSniffer = setupRequestSniffer();
   const cleanupPlayerBarReveal = setupFullscreenPlayerBarReveal();
   return () => {
-    disposed = true;
-    for (const cleanup of modifyCleanups.splice(0)) {
-      cleanup();
-    }
+    controller.abort();
     cleanupVideoQualitySettings();
-    cleanupPerformanceSettings();
-    disposeAdObserver();
-    disposeVisibilityCache();
     document.removeEventListener("DOMContentLoaded", runModify);
     cleanupRequestSniffer();
     disposePictureInPictureBrowserController();

@@ -23,6 +23,7 @@ interface KaraokeStageOptions {
 
 interface KaraokeStageLyrics {
   readonly lyrics: Lyric[];
+  readonly songKey?: string;
   readonly language?: string | null;
   readonly songwriters?: readonly string[];
   readonly contributors?: readonly LyricContributor[];
@@ -38,7 +39,6 @@ export interface KaraokeStage {
   tick(timeS: number, options: TickOptions): number;
   retick(read: Parameters<LyricsRenderer["retickFromPlaybackClock"]>[0]): void;
   relayout(): void;
-  refreshInstrumentalStyle(): void;
   setTheme(theme: PlaybackTheme): void;
   setVisible(visible: boolean, onResize: () => void): void;
   clear(): void;
@@ -74,8 +74,17 @@ export function createKaraokeStage(options: KaraokeStageOptions): KaraokeStage {
   }
 
   return {
-    build({ lyrics, language, songwriters, contributors, title, artist, providerKey }: KaraokeStageLyrics): void {
-      renderer.setLyrics(lyrics, { mount: overlay.ensureMount(), language, songwriters });
+    build({
+      lyrics,
+      songKey,
+      language,
+      songwriters,
+      contributors,
+      title,
+      artist,
+      providerKey,
+    }: KaraokeStageLyrics): void {
+      renderer.setLyrics(lyrics, { mount: overlay.ensureMount(), songKey, language, songwriters });
       const firstSung = renderer.lines.find(line => line.lyricElement.dataset.instrumental !== "true");
       firstSungLineStartS = firstSung?.time ?? Number.POSITIVE_INFINITY;
       hasIntroNote = renderer.lines[0]?.lyricElement.dataset.instrumental === "true";
@@ -106,10 +115,6 @@ export function createKaraokeStage(options: KaraokeStageOptions): KaraokeStage {
 
     relayout(): void {
       renderer.relayout();
-    },
-
-    refreshInstrumentalStyle(): void {
-      renderer.refreshInstrumentalStyle?.();
     },
 
     setTheme(theme: PlaybackTheme): void {

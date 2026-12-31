@@ -91,7 +91,6 @@ async function openConsentPopup(requestId: string, request: AuthRequest): Promis
     warnAuth("chrome.windows unavailable; cannot open consent popup");
     return null;
   }
-
   const url = new URL(chrome.runtime.getURL("pages/auth.html"));
   url.searchParams.set("requestId", requestId);
   url.searchParams.set("nonce", request.nonce);

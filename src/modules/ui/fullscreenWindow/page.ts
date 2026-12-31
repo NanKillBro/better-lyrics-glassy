@@ -1,24 +1,12 @@
 import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
 import type { Lyric } from "@braccato/core";
+import { sourceSettings } from "@core/lyricsTheme/program";
 import { applyLyricDecorations } from "@modules/lyrics/lyricDecorations";
 import { hasSameRenderedLyrics } from "@modules/ui/fullscreenWindow/lyricsEquality";
 import { SharpenMarker } from "@modules/ui/fullscreenWindow/sharpenMarker";
 import { isUsableArtworkUrl } from "@modules/ui/fullscreenWindow/trackInfo";
 import { createVideoFrameReceiver, type VideoFrameReceiver } from "@modules/ui/fullscreenWindow/videoTransport";
-import {
-  applyInstrumentalStyleAttribute,
-  normalizeInstrumentalStyle,
-  readInstrumentalStyle,
-} from "@modules/settings/instrumentalStyle";
-import {
-  AUTO_HIDE_INSTRUMENTAL_BG_ATTR,
-  initActiveReveal,
-  refreshActiveRevealInstrumental,
-  syncActiveReveal,
-} from "@modules/ui/activeReveal";
-import { initGlassyFlowBridge } from "@modules/ui/glassyFlowBridge";
 import { createLyricsView } from "@modules/ui/lyricsRenderer";
-import { LEGACY_RENDERER_CSS_PATH, syncRendererModeStylesheets } from "@modules/ui/rendererMode";
 import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
 import {
   createFullscreenPlayerControls,
@@ -104,7 +92,7 @@ let hasReceivedReady = false;
 let snapshot: FullscreenPlaybackSnapshot | null = null;
 let themeCss = "";
 let mergeThemeCss = "";
-let webglMode = false;
+let webglMode = true;
 let lastVideoId: string | null = null;
 let artFront = 0;
 let hasCommittedArt = false;
@@ -613,28 +601,9 @@ function applyDisplayFlags(flags?: FullscreenDisplayFlags): void {
   const root = document.documentElement;
   const blurChanged = root.hasAttribute(LYRICS_BLUR_DISABLED_ATTR) !== flags.lyricsBlurDisabled;
   const upcomingChanged = root.hasAttribute(UNBLUR_UPCOMING_LYRICS_ATTR) !== flags.unblurUpcoming;
-  const nextAutoHide = flags.autoHideInstrumentalBg === true;
-  const autoHideChanged = root.hasAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR) !== nextAutoHide;
-  const prevStyle = readInstrumentalStyle(document);
-  const nextStyle = normalizeInstrumentalStyle(flags.instrumentalStyle);
-  const instrumentalStyleChanged = prevStyle !== nextStyle;
   root.toggleAttribute(LYRICS_BLUR_DISABLED_ATTR, flags.lyricsBlurDisabled);
   root.toggleAttribute(UNBLUR_UPCOMING_LYRICS_ATTR, flags.unblurUpcoming);
-  root.toggleAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR, nextAutoHide);
-  applyInstrumentalStyleAttribute(document, nextStyle);
-  if (instrumentalStyleChanged) {
-    renderer?.refreshInstrumentalStyle?.();
-  }
-  if (renderer && !webglMode && (autoHideChanged || instrumentalStyleChanged)) {
-    if (autoHideChanged) {
-      syncActiveReveal(renderer);
-    } else {
-      refreshActiveRevealInstrumental(renderer);
-    }
-    forceSharpenImmediate = true;
-    runSingleTick();
-  }
-  if ((blurChanged || upcomingChanged) && webglMode) {
+  if (blurChanged || upcomingChanged) {
     renderer?.relayout();
   }
 }
@@ -669,15 +638,9 @@ function enforceGlassyFlowScrollVars(container: HTMLElement | null): void {
   }
 }
 
-async function applyMode(nextWebgl: boolean): Promise<void> {
-  webglMode = nextWebgl;
-  await Promise.all([
-    syncRendererModeStylesheets(document, webglMode, chrome.runtime.getURL(LEGACY_RENDERER_CSS_PATH), {
-      anchorHref: "/css/blyrics/index.css",
-      beforeId: MERGE_THEME_STYLE_ID,
-    }),
-    webglMode ? loadLyricsRenderer() : Promise.resolve(),
-  ]);
+async function applyMode(_nextWebgl: boolean): Promise<void> {
+  webglMode = true;
+  await loadLyricsRenderer();
   enforceGlassyFlowScrollVars(renderer?.container ?? null);
 }
 
@@ -756,11 +719,6 @@ function ensureRenderer(): Renderer | null {
       log: (...args: unknown[]) => console.log("[blfw]", ...args),
     },
   });
-  initGlassyFlowBridge(renderer, { isViewVisible: () => isWindowVisible });
-  initActiveReveal(renderer, {
-    isViewVisible: () => isWindowVisible,
-    getScrollElement: () => elements.scroll,
-  });
   return renderer;
 }
 
@@ -771,7 +729,7 @@ function applyTheme(rebuildOnChange = true): void {
     return;
   }
   enforceGlassyFlowScrollVars(target.container);
-  const rebuilt = target.setTheme(themeCss);
+  const rebuilt = target.applyProgram({ css: themeCss, rules: sourceSettings(themeCss) });
   ensureMergeTheme();
   enforceGlassyFlowScrollVars(target.container);
   if (rebuilt && rebuildOnChange) buildLyrics();

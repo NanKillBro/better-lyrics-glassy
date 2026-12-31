@@ -4,7 +4,6 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dedupePopupBundle } from "./tooling/dedupePopupBundle.mjs";
-import { emitLegacyRendererCss } from "./tooling/legacyRendererCss.mjs";
 import { rendererFiles } from "./tooling/rendererFiles.mjs";
 
 const require = createRequire(import.meta.url);
@@ -140,6 +139,7 @@ const defaultThemePath = join(projectRoot, "public/css/themes/Default.rics");
 const emitRendererStyles = {
   apply: compiler => {
     new compiler.webpack.DefinePlugin({
+      __BL_WEBGL_BACKGROUND__: JSON.stringify(rendererAssets.some(([name]) => name === "wasm/background-gl.js")),
       __BL_GPU_BACKGROUND__: JSON.stringify(rendererAssets.some(([name]) => name === "wasm/background.js")),
     }).apply(compiler);
     compiler.hooks.thisCompilation.tap("EmitRendererStyles", compilation => {
@@ -250,7 +250,7 @@ const config = {
 
     rspackConfig.module.rules.push({ test: /[\\/]js[\\/](?:fallback|fonts)\.js$/, parser: { url: false } });
     rspackConfig.module.rules.push({ test: /lyricFontCache\.ts$/, parser: { dynamicImportMode: "eager" } });
-    rspackConfig.plugins.push(emitRendererStyles, emitLegacyRendererCss, versionStylesheetImports);
+    rspackConfig.plugins.push(emitRendererStyles, versionStylesheetImports);
     rspackConfig.module.rules.push({ test: /(?:braccato_core_rs|lyrics_theme)\.js$/, parser: { url: false } });
 
     if (!isDevelopment) {
@@ -259,18 +259,19 @@ const config = {
         isCanaryRelease ? "canary release" : "standard release"
       );
 
-      // Minify locale JSON files for production builds.
+      // Keep translator notes and examples in the source catalogs only. The browser
+      // and our locale override both read the message and placeholder content.
       rspackConfig.plugins.push({
         apply: compiler => {
           compiler.hooks.emit.tap("MinifyLocales", compilation => {
-            for (const [name, asset] of Object.entries(compilation.assets)) {
-              if (name.startsWith("_locales/") && name.endsWith(".json")) {
-                const minified = JSON.stringify(JSON.parse(asset.source()));
-                compilation.assets[name] = {
-                  source: () => minified,
-                  size: () => minified.length,
-                };
+            for (const { name, source } of compilation.getAssets()) {
+              if (!name.startsWith("_locales/") || !name.endsWith("/messages.json")) continue;
+              const messages = JSON.parse(source.source());
+              for (const entry of Object.values(messages)) {
+                delete entry.description;
+                for (const placeholder of Object.values(entry.placeholders ?? {})) delete placeholder.example;
               }
+              compilation.updateAsset(name, new compiler.webpack.sources.RawSource(JSON.stringify(messages)));
             }
           });
         },

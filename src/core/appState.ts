@@ -1,16 +1,14 @@
 import { DOCK_CONTROL_ORDER_DEFAULT, DOCK_DEFAULT_POSITION } from "@constants";
 import type { LyricDecorations, LyricsData } from "@modules/lyrics/injectLyrics";
-import { createLyrics, type ParsedLyrics } from "@modules/lyrics/lyrics";
+import { createLyrics, type LyricPlayback, type ParsedLyrics } from "@modules/lyrics/lyrics";
 import type { QueueItem } from "@modules/lyrics/requestSniffer/NextResponse";
 import type { LyricSourceKey } from "@modules/lyrics/providers/shared";
 import { resetUnifiedStream } from "@modules/lyrics/providers/unified";
 import type { UnisonData } from "@modules/lyrics/providers/unison";
-import { flushLoader } from "@modules/ui/dom";
 import { clearSongCache } from "@core/storage";
 import { logError } from "@core/logger";
 import type { PlaybackSnapshot } from "@modules/ui/playerControls/playhead";
 import { KARAOKE_DEFAULTS } from "@modules/karaoke/defaults";
-import { FOOTER_SETTINGS_DEFAULTS, type FooterSettings } from "@modules/settings/footerSettings";
 
 export interface PlayerDetails {
   currentTime: number;
@@ -27,10 +25,6 @@ export interface PlayerDetails {
   contentRect: {
     width: number;
     height: number;
-  };
-  thumbnail?: {
-    url: string;
-    isSquare: boolean;
   };
 }
 
@@ -57,7 +51,6 @@ interface AppStateType {
   translationDisabledLanguages: string[];
   translationLanguage: string;
   isPassiveScrollEnabled: boolean;
-  currentInjectionId: number;
   lyricOffset: number;
   globalLyricOffset: number;
   richsyncOffsetTrim: number;
@@ -78,20 +71,10 @@ interface AppStateType {
   dockControlsOrder: string[];
   currentUnisonData: UnisonData | null;
   isPictureInPictureOpen: boolean;
-  /** The separate fullscreen now-playing window is open and owns lyric rendering. */
   isFullscreenWindowOpen: boolean;
   endTimeMode: "total" | "remaining";
   playbackSnapshot: PlaybackSnapshot | null;
   isKaraokeEnabled: boolean;
-  isVisibilityCacheEnabled: boolean;
-  isAdCheckEnabled: boolean;
-  isOptimizedScrollHostEnabled: boolean;
-  isOptimizedProgressBarEnabled: boolean;
-  isFastPipArtworkEnabled: boolean;
-  isIdleTickSuspensionEnabled: boolean;
-  isFastDockProximityEnabled: boolean;
-  isWebglLyricsEnabled: boolean;
-  footerSettings: FooterSettings;
 }
 
 export const AppState: AppStateType = {
@@ -117,7 +100,6 @@ export const AppState: AppStateType = {
   translationDisabledLanguages: [],
   translationLanguage: "en",
   isPassiveScrollEnabled: true,
-  currentInjectionId: 0,
   lyricOffset: 0,
   globalLyricOffset: 0,
   richsyncOffsetTrim: 0,
@@ -133,8 +115,8 @@ export const AppState: AppStateType = {
   isDockTranslateEnabled: true,
   isDockRomanizeEnabled: true,
   isDockOffsetEnabled: true,
-  isDockRefreshEnabled: true,
-  isDockPictureInPictureEnabled: false,
+  isDockRefreshEnabled: false,
+  isDockPictureInPictureEnabled: true,
   dockControlsOrder: [...DOCK_CONTROL_ORDER_DEFAULT],
   currentUnisonData: null,
   isPictureInPictureOpen: false,
@@ -142,15 +124,6 @@ export const AppState: AppStateType = {
   endTimeMode: "total",
   playbackSnapshot: null,
   ...KARAOKE_DEFAULTS,
-  isVisibilityCacheEnabled: true,
-  isAdCheckEnabled: false,
-  isOptimizedScrollHostEnabled: true,
-  isOptimizedProgressBarEnabled: false,
-  isFastPipArtworkEnabled: true,
-  isIdleTickSuspensionEnabled: true,
-  isFastDockProximityEnabled: true,
-  isWebglLyricsEnabled: false,
-  footerSettings: { ...FOOTER_SETTINGS_DEFAULTS },
 };
 
 export function reloadLyrics(): void {
@@ -169,7 +142,7 @@ export async function refreshCurrentSong(): Promise<void> {
   reloadLyrics();
 }
 
-export function handleModifications(detail: PlayerDetails): void {
+export function handleModifications(detail: LyricPlayback): void {
   if (detail.videoId !== AppState.lastLoadedVideoId) {
     AppState.lyricOffset = 0;
     AppState.manualProviderKey = null;
@@ -177,16 +150,11 @@ export function handleModifications(detail: PlayerDetails): void {
     AppState.availableUnisonLyricsId = null;
   }
 
-  if (AppState.lyricInjectionPromise) {
-    AppState.lyricAbortController?.abort("New song is being loaded");
-    // flushLoader(); // Flush loader immediately when aborting
-    // Don't wait for old promise - start new song immediately
-    // Old promise will complete eventually and its finally block will handle cleanup
-  }
-
-  AppState.currentInjectionId++;
-  AppState.lyricAbortController = new AbortController();
-  AppState.lyricInjectionPromise = createLyrics(detail, AppState.lyricAbortController.signal).catch(err => {
+  AppState.lyricAbortController?.abort("New song is being loaded");
+  const controller = new AbortController();
+  AppState.lyricAbortController = controller;
+  AppState.lyricInjectionPromise = createLyrics(detail, controller.signal).catch(err => {
+    if (controller.signal.aborted) return;
     logError(err);
     AppState.areLyricsLoaded = false;
     AppState.lyricInjectionFailed = true;

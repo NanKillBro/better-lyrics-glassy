@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "version": "3.2.0.2",
+  "version": "3.2.0.4",
   "default_locale": "en",
   "name": "Better Lyrics (Lyrics for YouTube Music)",
   "description": "__MSG_extensionDescription__",
@@ -10,9 +10,9 @@
     "48": "images/icons/icon-48.png",
     "512": "images/icons/icon-512.png"
   },
-  "chrome:key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4RTGjLjI1KqxGLgE7d3tD4O+mTA6pKDPZ29V4/uP9nBicHRst7R7n5wdFW1qvLiILyUqRm1fURMBeShb0mcPEMC6iW3cr4i8NG+52VxFcPIYbsegPHJsQFVWe6lgorVw20yn2mWshGKIppgN14FJCSFc7mS/CX4JL88E82AIaFJiVBgmpBu5RMcglUfSwMH5ePlRV68dOhMjX8bdoHH6FoAARh7igtyKBKEzA811PWRIBiKZBGAZc2ew6+5O2mERuFq0PRvfEcD4KsBRiWHltyUcYzVjIMF4soC8i6lNOJx8it0kAn5PN6G7TdiD3HbU5eLqk+iCr+cK/pS1ybiACQIDAQAB",
-  "chromium:key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4RTGjLjI1KqxGLgE7d3tD4O+mTA6pKDPZ29V4/uP9nBicHRst7R7n5wdFW1qvLiILyUqRm1fURMBeShb0mcPEMC6iW3cr4i8NG+52VxFcPIYbsegPHJsQFVWe6lgorVw20yn2mWshGKIppgN14FJCSFc7mS/CX4JL88E82AIaFJiVBgmpBu5RMcglUfSwMH5ePlRV68dOhMjX8bdoHH6FoAARh7igtyKBKEzA811PWRIBiKZBGAZc2ew6+5O2mERuFq0PRvfEcD4KsBRiWHltyUcYzVjIMF4soC8i6lNOJx8it0kAn5PN6G7TdiD3HbU5eLqk+iCr+cK/pS1ybiACQIDAQAB",
-  "chromium-based:key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4RTGjLjI1KqxGLgE7d3tD4O+mTA6pKDPZ29V4/uP9nBicHRst7R7n5wdFW1qvLiILyUqRm1fURMBeShb0mcPEMC6iW3cr4i8NG+52VxFcPIYbsegPHJsQFVWe6lgorVw20yn2mWshGKIppgN14FJCSFc7mS/CX4JL88E82AIaFJiVBgmpBu5RMcglUfSwMH5ePlRV68dOhMjX8bdoHH6FoAARh7igtyKBKEzA811PWRIBiKZBGAZc2ew6+5O2mERuFq0PRvfEcD4KsBRiWHltyUcYzVjIMF4soC8i6lNOJx8it0kAn5PN6G7TdiD3HbU5eLqk+iCr+cK/pS1ybiACQIDAQAB",
+  "chrome:key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmxYDr5+grw3LqslzlYPhzYeW/TFQ/ia62ZMJT70QcpcxWuNuy77dSE2CAq6hRj3CjMzhWV1IXguhNujUzt99uHIsgWrSLF5YmqV/cVGWGAkSqaMi8kXasr96RHLWchJ04nS5rd8UDHo3RlVbMUu9JaXhaRjndlRNPZ5NNlBlDugn1mwpxEg2P4ROZCMeAgVFlWe48rPz7lAnWa9U28PplYfQwEaw9fo5+dXlyD50Y9b5AEB5P7Q42QLV05n59TJTNMuX5uNclTmNsXDqs/ZHVpHSRINdulmauvKzxB2Klts/1K/2XbeA56SxV7YiOrtKaPBWENxyXqmCz2JAVxffCQIDAQAB",
+  "chromium:key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmxYDr5+grw3LqslzlYPhzYeW/TFQ/ia62ZMJT70QcpcxWuNuy77dSE2CAq6hRj3CjMzhWV1IXguhNujUzt99uHIsgWrSLF5YmqV/cVGWGAkSqaMi8kXasr96RHLWchJ04nS5rd8UDHo3RlVbMUu9JaXhaRjndlRNPZ5NNlBlDugn1mwpxEg2P4ROZCMeAgVFlWe48rPz7lAnWa9U28PplYfQwEaw9fo5+dXlyD50Y9b5AEB5P7Q42QLV05n59TJTNMuX5uNclTmNsXDqs/ZHVpHSRINdulmauvKzxB2Klts/1K/2XbeA56SxV7YiOrtKaPBWENxyXqmCz2JAVxffCQIDAQAB",
+  "chromium-based:key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmxYDr5+grw3LqslzlYPhzYeW/TFQ/ia62ZMJT70QcpcxWuNuy77dSE2CAq6hRj3CjMzhWV1IXguhNujUzt99uHIsgWrSLF5YmqV/cVGWGAkSqaMi8kXasr96RHLWchJ04nS5rd8UDHo3RlVbMUu9JaXhaRjndlRNPZ5NNlBlDugn1mwpxEg2P4ROZCMeAgVFlWe48rPz7lAnWa9U28PplYfQwEaw9fo5+dXlyD50Y9b5AEB5P7Q42QLV05n59TJTNMuX5uNclTmNsXDqs/ZHVpHSRINdulmauvKzxB2Klts/1K/2XbeA56SxV7YiOrtKaPBWENxyXqmCz2JAVxffCQIDAQAB",
   "host_permissions": [
     "*://music.youtube.com/*"
   ],
@@ -58,6 +58,7 @@
         "wasm/*.wasm",
         "wasm/braccato_gl.js",
         "wasm/background.js",
+        "wasm/background-gl.js",
         "*.js.map",
         "pages/standalone-editor.html",
         "pages/marketplace.html",
@@ -141,7 +142,7 @@
       "matches": [
         "*://music.youtube.com/*"
       ],
-      "js": [
+      "gecko:js": [
         "src/pageWorld.ts"
       ],
       "run_at": "document_end",
@@ -151,5 +152,5 @@
   "action": {
     "default_popup": "src/options/options.html"
   },
-  "version_name": "3.2.0-canary 2"
+  "version_name": "3.2.0-canary 4"
 }

@@ -1,18 +1,10 @@
 import "@/options/lyricFontCache";
-/**
- * Handles runtime messages from extension components.
- * Processes style updates for YouTube Music tabs and settings updates.
- *
- * @param {Object} request - The message request object
- * @param {string} request.action - The action type ('applyStyles' or 'updateSettings')
- * @param {string} [request.ricsSource] - RICS source code for applyStyles action
- * @param {Object} [request.settings] - Settings object for updateSettings action
- */
 
 import { buildStoreThemeContent, saveCustomCss } from "@core/customCss";
-import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage } from "@core/storage";
+import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage, purgeExpiredKeys } from "@core/storage";
 import { isThemeCompatible } from "@/options/store/themeBuildResolver";
 import { defaultTheme, getCustomThemes } from "@/options/themes";
+import { parseProviderTtml } from "@modules/lyrics/providers/ttmlSource";
 import { initBackgroundAuth } from "@modules/auth/backgroundAuth";
 import {
   getInstalledStoreThemes,
@@ -24,6 +16,11 @@ import {
 import { initIdentityBackupWatcher, initIdentityFileDownloads } from "@/options/identityBackup";
 import { fetchAllStoreThemes } from "@/options/store/themeStoreService";
 import { logBackground, warnBackground } from "@core/logger";
+
+chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+  if (message?.action !== "parseTtml" || typeof message.xml !== "string") return;
+  respond(parseProviderTtml(message.xml, message.songDurationMs));
+});
 
 const THEME_UPDATE_ALARM = "theme-update-check";
 const UPDATE_INTERVAL_MINUTES = 360; // 6 hours
@@ -85,63 +82,13 @@ async function resyncAppliedThemeCss(): Promise<void> {
   }
 }
 
-// -- High Resolution Video Default --------------------------
-
-const HIGH_RESOLUTION_DEFAULT_KEY = "highResolutionDefaultMigrationVersion";
-const HIGH_RESOLUTION_DEFAULT_VERSION = 1;
-
-/** Applies the >1080p-off default once to profiles that saved the old default on. */
-async function migrateHighResolutionVideoDefault(): Promise<void> {
-  try {
-    const stored = await getLocalStorage<{
-      [HIGH_RESOLUTION_DEFAULT_KEY]?: number;
-      isHighResolutionVideoEnabled?: boolean;
-    }>([HIGH_RESOLUTION_DEFAULT_KEY, "isHighResolutionVideoEnabled"]);
-    if ((stored[HIGH_RESOLUTION_DEFAULT_KEY] ?? 0) >= HIGH_RESOLUTION_DEFAULT_VERSION) return;
-
-    if (stored.isHighResolutionVideoEnabled === true) {
-      await chrome.storage.local.set({ isHighResolutionVideoEnabled: false });
-      logBackground("Disabled high resolution video (new default)");
-    }
-    await chrome.storage.local.set({ [HIGH_RESOLUTION_DEFAULT_KEY]: HIGH_RESOLUTION_DEFAULT_VERSION });
-  } catch (err) {
-    warnBackground("High resolution video migration failed:", err);
-  }
-}
-
-// -- Active-Only Instrumental & Background Default --------------------------
-
-const AUTO_HIDE_INSTRUMENTAL_BG_DEFAULT_KEY = "autoHideInstrumentalBgDefaultMigrationVersion";
-const AUTO_HIDE_INSTRUMENTAL_BG_DEFAULT_VERSION = 1;
-
-/** Enables active-only instrumental & background reveal once for profiles holding the prior off default. */
-async function migrateAutoHideInstrumentalBgDefault(): Promise<void> {
-  try {
-    const stored = await getLocalStorage<{
-      [AUTO_HIDE_INSTRUMENTAL_BG_DEFAULT_KEY]?: number;
-      isAutoHideInstrumentalBackgroundEnabled?: boolean;
-    }>([AUTO_HIDE_INSTRUMENTAL_BG_DEFAULT_KEY, "isAutoHideInstrumentalBackgroundEnabled"]);
-    if ((stored[AUTO_HIDE_INSTRUMENTAL_BG_DEFAULT_KEY] ?? 0) >= AUTO_HIDE_INSTRUMENTAL_BG_DEFAULT_VERSION) return;
-
-    if (stored.isAutoHideInstrumentalBackgroundEnabled === false) {
-      await chrome.storage.local.set({ isAutoHideInstrumentalBackgroundEnabled: true });
-      logBackground("Enabled active-only instrumental & background reveal (new default)");
-    }
-    await chrome.storage.local.set({
-      [AUTO_HIDE_INSTRUMENTAL_BG_DEFAULT_KEY]: AUTO_HIDE_INSTRUMENTAL_BG_DEFAULT_VERSION,
-    });
-  } catch (err) {
-    warnBackground("Active-only instrumental & background migration failed:", err);
-  }
-}
-
 async function checkAndApplyThemeUpdates(): Promise<void> {
   try {
     const installed = await getInstalledStoreThemes();
     if (installed.length === 0) return;
 
     logBackground("Checking for theme updates...");
-    const storeThemes = await fetchAllStoreThemes();
+    const storeThemes = await fetchAllStoreThemes(installed);
     const marketplaceUpdatedIds = await performSilentUpdates(storeThemes);
     const urlUpdatedIds = await performUrlThemeUpdates();
     const updatedIds = [...marketplaceUpdatedIds, ...urlUpdatedIds];
@@ -166,45 +113,28 @@ function setupThemeUpdateAlarm(): void {
   });
 }
 
-async function initializeThemes(): Promise<void> {
+async function initializeStorage(): Promise<void> {
   setupThemeUpdateAlarm();
+  void purgeExpiredKeys();
   try {
     await migrateThemeSelection();
   } catch (error) {
     warnBackground("Theme selection migration failed", error);
   }
   await resyncAppliedThemeCss();
-  await migrateHighResolutionVideoDefault();
-  await migrateAutoHideInstrumentalBgDefault();
   await checkAndApplyThemeUpdates();
 }
 
-chrome.runtime.onInstalled.addListener(initializeThemes);
-chrome.runtime.onStartup.addListener(initializeThemes);
+chrome.runtime.onInstalled.addListener(initializeStorage);
+chrome.runtime.onStartup.addListener(initializeStorage);
 
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === THEME_UPDATE_ALARM) {
+    void purgeExpiredKeys();
     checkAndApplyThemeUpdates();
   }
 });
 
-chrome.runtime.onMessage.addListener(request => {
-  if (request.action === "applyStyles") {
-    chrome.tabs.query({ url: "*://music.youtube.com/*" }, tabs => {
-      tabs.forEach(tab => {
-        if (tab.id != null) {
-          chrome.tabs.sendMessage(tab.id, { action: "applyStyles", ricsSource: request.ricsSource }).catch(err => {
-            warnBackground(`Failed to send message to tab ${tab.id}:`, err);
-          });
-        }
-      });
-    });
-  }
-});
-
-// Electron does not emit onInstalled/onStartup for unpacked extensions.
-setupThemeUpdateAlarm();
-void migrateAutoHideInstrumentalBgDefault();
 initBackgroundAuth();
 initIdentityBackupWatcher(error => warnBackground("Identity backup watcher failed:", error));
 initIdentityFileDownloads(error => warnBackground("Identity download failed:", error));

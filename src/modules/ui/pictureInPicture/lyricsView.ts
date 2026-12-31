@@ -28,7 +28,7 @@ import {
   PictureInPictureHeaderMarquee,
 } from "@modules/ui/pictureInPicture/headerMarquee";
 import { createIntermission, type Intermission } from "@modules/ui/pictureInPicture/intermission";
-import { copyRendererCanvases, rendererCanvas } from "@modules/ui/lyricsRenderer";
+import { copyRendererCanvases, rendererCanvas, rootFontPx } from "@modules/ui/lyricsRenderer";
 import { AD_UP_NEXT_SLOT } from "@modules/ui/pictureInPicture/intermissionText";
 import {
   canFlipStartModeSwitch,
@@ -41,20 +41,11 @@ import {
   recordFlip,
   recordTrackChange,
 } from "@modules/ui/pictureInPicture/modeSwitch";
-import type {
-  PictureInPictureSongMetadata,
-  PictureInPictureViewDependencies,
-} from "@modules/ui/pictureInPicture/types";
-import {
-  type ArtworkLoadCallbacks,
-  FAST_ARTWORK_STALE_GRACE_MS,
-  FastArtworkController,
-} from "@modules/ui/pictureInPicture/fastArtwork";
+import type { PictureInPictureViewDependencies } from "@modules/ui/pictureInPicture/types";
 import type { VideoMirrorState } from "@modules/ui/pictureInPicture/videoMirrorState";
 import { stageTextScale } from "@modules/ui/pictureInPicture/stageTextScale";
 import { planVideoSwap } from "@modules/ui/pictureInPicture/videoSwapPlan";
 import { isWindowFitted, type WindowSize } from "@modules/ui/pictureInPicture/windowSize";
-import { SCRIPTED_WINDOW_NAME } from "@modules/ui/pictureInPicture/scriptedWindow";
 
 interface DisplayMetadata {
   readonly title: string;
@@ -131,7 +122,7 @@ const MARQUEE_REARM_DELAY = 700;
 // The cover already on screen outlives a track change so that the common case,
 // where the next cover is prefetched and decodes at once, never blinks. Past
 // this the metadata poll is genuinely slow and stale art is the worse lie.
-export const ARTWORK_STALE_GRACE = 600;
+const ARTWORK_STALE_GRACE = 600;
 
 const MODE_SWITCH_LIMIT_MS = 3000;
 const MODE_SWITCH_RESIZE_LIMIT_MS = 2000;
@@ -149,6 +140,8 @@ const LYRICS_MOTION_DEFAULTS = {
 
 const LYRICS_LOADER_ENTER_DELAY = 100;
 const REDUCED_MOTION_LYRICS_DURATION = 150;
+/** The renderer's default lyric size. It does not read a theme's `:root` variables, so neither does the scale. */
+const LYRIC_FONT_REM = 3;
 const LYRICS_EXIT_CLASS = "blyrics-pip-lyrics__exit";
 const LYRICS_HELD_ATTRIBUTE = "data-held";
 const LYRICS_REVEALING_ATTRIBUTE = "data-revealing";
@@ -289,8 +282,6 @@ export class PictureInPictureLyricsView {
   private stageTrack: MediaStreamTrack | null = null;
   private readonly lifecycleController = new AbortController();
   private artworkController: AbortController | null = null;
-  private activeArtworkAttempt: AbortController | null = null;
-  private readonly fastArtwork = new FastArtworkController();
   private currentVideoId: string | null = null;
   private lastVisibleMetadataCheck = 0;
   private lastPlayingState: boolean | null = null;
@@ -340,11 +331,9 @@ export class PictureInPictureLyricsView {
     private readonly contentSize: () => WindowSize
   ) {
     const pipDocument = pipWindow.document;
-    const isScriptedWindow = pipWindow.name === SCRIPTED_WINDOW_NAME;
 
     this.shell = pipDocument.createElement("main");
     this.shell.className = "blyrics-pip-shell";
-    this.shell.toggleAttribute("data-scripted-window", isScriptedWindow);
     this.shell.setAttribute("aria-busy", "true");
     this.shell.setAttribute("blyrics-pip-transition", this.artworkTransition);
     this.shell.setAttribute("blyrics-pip-text-transition", this.textTransition);
@@ -387,6 +376,7 @@ export class PictureInPictureLyricsView {
 
     this.artworkVideo = pipDocument.createElement("video");
     this.artworkVideo.className = "blyrics-pip-artwork__video";
+    this.artworkVideo.crossOrigin = "anonymous";
     this.artworkVideo.muted = true;
     this.artworkVideo.preload = "none";
     this.artworkVideo.loop = true;
@@ -418,11 +408,6 @@ export class PictureInPictureLyricsView {
     const artworkChrome = pipDocument.createElement("div");
     artworkChrome.className = "blyrics-pip-artwork__chrome";
     artworkChrome.append(this.modeToggle, this.createCloseButton());
-    const windowChrome = isScriptedWindow ? pipDocument.createElement("div") : null;
-    if (windowChrome) {
-      windowChrome.className = "blyrics-pip-window-chrome";
-      windowChrome.setAttribute("aria-hidden", "true");
-    }
     this.likeButton = this.createLikeButton();
     this.stopRatingObserver = observeRating(sourceDocument, this.syncLike);
     this.syncLike();
@@ -509,14 +494,7 @@ export class PictureInPictureLyricsView {
       );
     }
     this.stage.append(this.stageVideo);
-    this.shell.append(
-      this.backdrop,
-      artColumn,
-      content,
-      this.stage,
-      this.intermission.element,
-      ...(windowChrome ? [windowChrome] : [])
-    );
+    this.shell.append(this.backdrop, artColumn, content, this.stage, this.intermission.element);
     pipDocument.body.replaceChildren(this.shell);
 
     pipDocument.addEventListener(
@@ -760,12 +738,6 @@ export class PictureInPictureLyricsView {
       this.modeObserver.refresh();
       if (this.holdTimer !== null) this.expireHold();
       this.checkModeSwitchSettled();
-    } else if (
-      detail.thumbnail &&
-      this.pendingArtworkVideoId === detail.videoId &&
-      this.dependencies.isFastArtworkEnabled?.()
-    ) {
-      this.fastArtwork.hintThumbnail(detail.thumbnail);
     }
 
     const now = Date.now();
@@ -806,9 +778,6 @@ export class PictureInPictureLyricsView {
     this.clearAnimatedArtwork();
     this.modeObserver.disconnect();
     this.artworkController?.abort();
-    this.activeArtworkAttempt?.abort();
-    this.activeArtworkAttempt = null;
-    this.fastArtwork.reset();
     this.clearArtworkStaleTimer();
     this.endModeSwitch();
     this.cancelPendingResize();
@@ -955,7 +924,7 @@ export class PictureInPictureLyricsView {
     this.lastVisibleMetadataCheck = Date.now();
     if (!isModeSwitch) this.setHeaderText(detail.song, detail.artist, true);
     this.clearAnimatedArtwork();
-    this.loadArtwork(detail.videoId, detail.thumbnail);
+    this.loadArtwork(detail.videoId);
   }
 
   // Only a song change is an event. The visible metadata poll and the canonical
@@ -1089,8 +1058,7 @@ export class PictureInPictureLyricsView {
 
   private refreshAnimatedArtwork(isPlaying: boolean): void {
     const cover = this.sourceDocument.getElementById(ANIMATED_ART_ID) as HTMLVideoElement | null;
-    const blsVideo = !cover ? this.sourceDocument.querySelector<HTMLVideoElement>("#bls-video") : null;
-    const src = cover?.dataset.lyricsWindowSrc || blsVideo?.currentSrc || blsVideo?.querySelector("source")?.src || "";
+    const src = cover?.dataset.lyricsWindowSrc;
     if (!src) {
       this.clearAnimatedArtwork();
       return;
@@ -1111,57 +1079,22 @@ export class PictureInPictureLyricsView {
     this.setHeaderText(metadata.title || this.headerRows[0].text, metadata.byline || this.headerRows[1].text);
   }
 
-  private applyResolvedMetadata(metadata: PictureInPictureSongMetadata | null): void {
-    if (metadata) this.counterpartPair = counterpartPair(metadata.id, metadata.counterpartVideoId);
-    this.setHeaderText(
-      metadata?.displayTitle || this.headerRows[0].text,
-      metadata?.displayByline || metadata?.artist || this.headerRows[1].text
-    );
-  }
-
-  private loadArtwork(videoId: string, initialThumbnail?: PlayerDetails["thumbnail"]): void {
+  private loadArtwork(videoId: string): void {
     this.artworkController?.abort();
     const controller = new AbortController();
     this.artworkController = controller;
     this.fallbackArtworkUrl = getFallbackArtworkUrl(videoId);
     this.pendingArtworkVideoId = videoId;
     this.clearArtworkStaleTimer();
-
-    if (this.dependencies.isFastArtworkEnabled?.()) {
-      this.scheduleArtworkWipe(FAST_ARTWORK_STALE_GRACE_MS);
-      this.fastArtwork.load({
-        pipWindow: this.pipWindow,
-        sourceDocument: this.sourceDocument,
-        videoId,
-        signal: controller.signal,
-        initialThumbnail,
-        committedCoverUrl: this.committedCover?.url ?? null,
-        fallbackArtworkUrl: this.fallbackArtworkUrl,
-        getVisibleVideoId: () => getVisiblePlayerMetadata(this.sourceDocument).videoId,
-        getArtworkMetadata: this.dependencies.getArtworkMetadata,
-        onMetadataResolved: metadata => {
-          if (controller.signal.aborted || this.currentVideoId !== videoId) return;
-          this.applyResolvedMetadata(metadata);
-        },
-        startArtworkLoad: (url, callbacks) => {
-          if (controller.signal.aborted || this.currentVideoId !== videoId) return;
-          this.setArtwork(url, videoId, controller.signal, callbacks);
-        },
-        wipeArtworkImmediately: () => {
-          if (controller.signal.aborted || this.currentVideoId !== videoId) return;
-          this.pendingArtworkVideoId = null;
-          this.clearArtworkStaleTimer();
-          this.scheduleArtworkWipe(0);
-          this.checkModeSwitchSettled();
-        },
-      });
-      return;
-    }
-
     this.scheduleArtworkWipe(ARTWORK_STALE_GRACE);
+
     void this.dependencies.getArtworkMetadata(videoId, 250, controller.signal).then(metadata => {
       if (controller.signal.aborted || this.currentVideoId !== videoId) return;
-      this.applyResolvedMetadata(metadata);
+      if (metadata) this.counterpartPair = counterpartPair(metadata.id, metadata.counterpartVideoId);
+      this.setHeaderText(
+        metadata?.displayTitle || this.headerRows[0].text,
+        metadata?.displayByline || metadata?.artist || this.headerRows[1].text
+      );
       // The fallback is a 16:9 video frame, so it only lands when the queue yielded no art at all.
       this.setArtwork(
         metadata?.thumbnail?.url ? getArtworkUrl(metadata.thumbnail.url) : this.fallbackArtworkUrl,
@@ -1174,59 +1107,34 @@ export class PictureInPictureLyricsView {
   // Loads into the hidden face and only transitions once that face has decoded:
   // fading in an undecoded image fades in nothing, which is how the placeholder
   // gets back on screen.
-  private setArtwork(url: string, videoId: string, songSignal: AbortSignal, callbacks?: ArtworkLoadCallbacks): void {
+  private setArtwork(url: string, videoId: string, songSignal: AbortSignal): void {
     if (songSignal.aborted) return;
     const nextIndex = 1 - this.artworkIndex;
     const image = this.artworkImages[nextIndex];
 
     // One controller per attempt, chained to the song's: the fallback reuses this
     // img, and reassigning src does not detach the previous load listener.
-    this.activeArtworkAttempt?.abort();
     const attempt = new AbortController();
-    this.activeArtworkAttempt = attempt;
     const { signal } = attempt;
     songSignal.addEventListener("abort", () => attempt.abort(), { once: true, signal });
 
-    const finishAttempt = (): void => {
-      attempt.abort();
-      if (this.activeArtworkAttempt === attempt) this.activeArtworkAttempt = null;
-    };
-
     const letterboxedUrl = getLetterboxedArtworkUrl(videoId);
     const fallBack = (): void => {
-      finishAttempt();
       if (url === letterboxedUrl) {
-        if (callbacks) {
-          callbacks.onAllFailed();
-          if (callbacks.shouldWipeOnAllFailed()) {
-            this.pendingArtworkVideoId = null;
-            this.clearArtworkStaleTimer();
-            this.scheduleArtworkWipe(0);
-            this.checkModeSwitchSettled();
-          }
-        } else {
-          this.pendingArtworkVideoId = null;
-          this.checkModeSwitchSettled();
-        }
+        this.pendingArtworkVideoId = null;
+        this.checkModeSwitchSettled();
         return;
       }
-      this.setArtwork(
-        url === this.fallbackArtworkUrl ? letterboxedUrl : this.fallbackArtworkUrl,
-        videoId,
-        songSignal,
-        callbacks
-      );
+      attempt.abort();
+      this.setArtwork(url === this.fallbackArtworkUrl ? letterboxedUrl : this.fallbackArtworkUrl, videoId, songSignal);
     };
 
-    let settled = false;
     const commit = (): void => {
-      if (settled || signal.aborted || this.currentVideoId !== videoId) return;
-      settled = true;
+      if (signal.aborted || this.currentVideoId !== videoId) return;
       if (url === this.fallbackArtworkUrl && image.naturalWidth <= MISSING_THUMBNAIL_WIDTH) {
         fallBack();
         return;
       }
-      finishAttempt();
       this.clearArtworkStaleTimer();
       // There is nothing to transition from when the placeholder is what is on screen, so the first
       // cover in a window, and any cover that lands after a slow lookup fell back, just appears.
@@ -1236,7 +1144,6 @@ export class PictureInPictureLyricsView {
       this.paintBackdrop(url, isFirstArtwork);
       this.committedCover = { url, letterboxed: url === letterboxedUrl };
       this.pendingArtworkVideoId = null;
-      callbacks?.onCommit(url);
       if (this.videoState === "on") {
         const hiddenIndex = 1 - this.artworkIndex;
         if (this.faceTracks[this.artworkIndex] !== null) this.syncFaceCover(this.artworkIndex);
@@ -1247,20 +1154,13 @@ export class PictureInPictureLyricsView {
       this.checkModeSwitchSettled();
     };
 
-    image.addEventListener(
-      "error",
-      () => {
-        if (settled || signal.aborted) return;
-        settled = true;
-        fallBack();
-      },
-      { once: true, signal }
-    );
-    image.addEventListener("load", commit, { once: true, signal });
+    image.addEventListener("error", fallBack, { once: true, signal });
     image.toggleAttribute("data-letterboxed", url === letterboxedUrl);
     image.src = url;
 
-    if (image.complete && image.naturalWidth > 0) {
+    if (!image.complete) {
+      image.addEventListener("load", commit, { once: true, signal });
+    } else if (image.naturalWidth > 0) {
       commit();
     }
   }
@@ -1526,13 +1426,14 @@ export class PictureInPictureLyricsView {
   readonly syncStageTextScale = (): void => {
     const win = this.pipWindow;
     const sourceWindow = this.sourceDocument.defaultView ?? win;
+    const remPx = rootFontPx(win);
     const scale = stageTextScale({
       viewport: { width: win.innerWidth, height: win.innerHeight },
       screen: { width: sourceWindow.screen.width, height: sourceWindow.screen.height },
       videoAspect: this.videoSize ? this.videoSize.width / this.videoSize.height : null,
-      sourceRemPx: 10,
-      remPx: 10,
-      baseFontPx: 30,
+      sourceRemPx: rootFontPx(sourceWindow),
+      remPx,
+      baseFontPx: LYRIC_FONT_REM * remPx,
     });
     if (this.stageScale === scale) return;
     this.stageScale = scale;

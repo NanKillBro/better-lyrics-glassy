@@ -18,15 +18,11 @@ export const VIDEO_QUALITIES = {
 export type VideoQuality = keyof typeof VIDEO_QUALITIES;
 export interface VideoQualitySettings {
   isHighResolutionVideoEnabled: boolean;
-  isOptimizedVideoQualityEnabled: boolean;
-  isVideoQualityStallRecoveryEnabled: boolean;
   preferredVideoQuality: VideoQuality;
 }
 
 export const DEFAULT_VIDEO_QUALITY_SETTINGS: VideoQualitySettings = {
   isHighResolutionVideoEnabled: false,
-  isOptimizedVideoQualityEnabled: true,
-  isVideoQualityStallRecoveryEnabled: true,
   preferredVideoQuality: "auto",
 };
 
@@ -35,8 +31,6 @@ export function normalizeVideoQualitySettings(
 ): VideoQualitySettings {
   return {
     isHighResolutionVideoEnabled: raw.isHighResolutionVideoEnabled === true,
-    isOptimizedVideoQualityEnabled: raw.isOptimizedVideoQualityEnabled !== false,
-    isVideoQualityStallRecoveryEnabled: raw.isVideoQualityStallRecoveryEnabled !== false,
     preferredVideoQuality:
       typeof raw.preferredVideoQuality === "string" && Object.hasOwn(VIDEO_QUALITIES, raw.preferredVideoQuality)
         ? (raw.preferredVideoQuality as VideoQuality)
@@ -47,7 +41,7 @@ export function normalizeVideoQualitySettings(
 const BOOSTED_VIDEO_QUALITY: VideoQuality = "hd1080";
 
 export function selectVideoQuality(
-  settings: Pick<VideoQualitySettings, "isHighResolutionVideoEnabled" | "preferredVideoQuality">,
+  settings: VideoQualitySettings,
   available: string[],
   isBoosted = false
 ): VideoQuality {
@@ -78,7 +72,6 @@ export interface VideoQualityBoostCoordinator {
   readonly isBoosted: boolean;
 }
 
-/** Keeps video quality boost active whenever at least one auxiliary view wants video/ad playback. */
 export function createVideoQualityBoostCoordinator(
   dispatchBoost: (wanted: boolean) => void
 ): VideoQualityBoostCoordinator {
@@ -102,10 +95,8 @@ export function createVideoQualityBoostCoordinator(
 let defaultBoostCoordinator: VideoQualityBoostCoordinator | null = null;
 
 export function setVideoQualityBoost(source: VideoQualityBoostSource, wanted: boolean): void {
-  if (!defaultBoostCoordinator) {
-    defaultBoostCoordinator = createVideoQualityBoostCoordinator(next => {
-      document.dispatchEvent(new CustomEvent(VIDEO_QUALITY_BOOST_EVENT, { detail: JSON.stringify(next) }));
-    });
-  }
+  defaultBoostCoordinator ??= createVideoQualityBoostCoordinator(boosted => {
+    document.dispatchEvent(new CustomEvent(VIDEO_QUALITY_BOOST_EVENT, { detail: boosted }));
+  });
   defaultBoostCoordinator.setSource(source, wanted);
 }

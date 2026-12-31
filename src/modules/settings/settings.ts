@@ -1,3 +1,4 @@
+import { loadLocaleOverride } from "@core/i18n";
 import {
   DOCK_CLASS,
   DOCK_CONTROL_ORDER_DEFAULT,
@@ -10,108 +11,154 @@ import {
 } from "@constants";
 import { AppState, refreshCurrentSong, reloadLyrics } from "@core/appState";
 import { getStorage } from "@core/storage";
-import { configureLogging, logContent } from "@core/logger";
-import { syncKaraoke, refreshKaraokeInstrumentalStyle } from "@modules/karaoke/karaokeView";
-import { loadKaraokeSettings } from "@modules/karaoke/settings";
-import {
-  applyInstrumentalStyleAttribute,
-  INSTRUMENTAL_STYLE_ATTR,
-  INSTRUMENTAL_STYLE_DEFAULT,
-  type InstrumentalStyle,
-  normalizeInstrumentalStyle,
-} from "@modules/settings/instrumentalStyle";
+import { configureLogging, logContent, logError } from "@core/logger";
+import { KARAOKE_DEFAULTS } from "@modules/karaoke/defaults";
 import { migrateFullscreenControlsPref } from "@modules/settings/fullscreenControls";
-import {
-  FOOTER_SETTING_KEYS,
-  FOOTER_SETTINGS_DEFAULTS,
-  type FooterSettings,
-  normalizeFooterSettings,
-} from "@modules/settings/footerSettings";
-import { applyRendererModeSettings } from "@modules/settings/rendererModeSettings";
-import { readRendererMode, RENDERER_MODE_DEFAULTS } from "@modules/ui/rendererMode";
 import { clearCache as clearTranslationCache } from "@modules/lyrics/translation";
-import {
-  mountDock,
-  mountVotingSegment,
-  reloadAlbumArt,
-  syncAdCheckState,
-  syncDockProximityMode,
-  syncFooterDisplay,
-  unmountDock,
-  updateDockPosition,
-} from "@modules/ui/dom";
-import {
-  AUTO_HIDE_INSTRUMENTAL_BG_ATTR,
-  AUTO_HIDE_INSTRUMENTAL_BG_DEFAULTS,
-  refreshActiveRevealInstrumental,
-  syncActiveReveal,
-} from "@modules/ui/activeReveal";
-import { applyGlobalOffsets } from "@modules/ui/lyricsDock/offset";
+import { mountDock, mountVotingSegment, reloadAlbumArt, unmountDock, updateDockPosition } from "@modules/ui/dom";
+import { applyGlobalOffsets, clearSongOffsets } from "@modules/ui/lyricsDock/offset";
 import { observeRendererCompatibility } from "@modules/ui/lyricsRenderer";
-import { mainView, retickMainView } from "@modules/ui/mainLyricsView";
 import { isPlayerFullscreened, onFullscreenChange } from "@modules/ui/observer";
-import { publishSecondaryViews } from "@modules/ui/secondaryViews";
-import {
-  applyThemeSource,
-  getAndApplyCustomStyles,
-  refreshAppliedTheme,
-  setStylizedAnimations,
-} from "@modules/ui/styleInjector";
-import { resetScrollHostCache } from "@modules/ui/lyricsHost";
-import { isLyricsTabSelected, requestAnimationLoopSync } from "@modules/ui/idleTickSuspension";
-import { syncProgressBarOptimizationState } from "@modules/ui/playerControls/progressBar";
-import { disposeVisibilityCache, invalidateViewVisibilityCache } from "@modules/ui/visibilityCache";
+import { setStylizedAnimations } from "@modules/ui/styleInjector";
 
 let hasInitializedMessageListener = false;
 
 type EnableDisableCallback = () => void;
 
-/**
- * Handles settings initialization and applies user preferences.
- * Sets up fullscreen behavior, animations, and other settings.
- */
-export function applyLoggingSetting(): void {
-  getStorage({ isLogsEnabled: true }, items => {
-    configureLogging(items.isLogsEnabled !== false);
-  });
+// Read the preferences that determine the first view together. The nullable
+// dock fields still fall back to their old Unison keys on upgraded profiles.
+const playbackDefaults = {
+  uiLanguage: "auto",
+  ...KARAOKE_DEFAULTS,
+  isLogsEnabled: true,
+  isAutoSwitchEnabled: false,
+  isCursorAutoHideEnabled: true,
+  isFullScreenDisabled: false,
+  isStylizedAnimationsEnabled: true,
+  isAlbumArtEnabled: true,
+  isPassiveScrollEnabled: true,
+  fullscreenControlsPref: null as string | null,
+  isFullscreenControlsEnabled: true,
+  isTranslateEnabled: false,
+  isRomanizationEnabled: false,
+  translationLanguage: "en",
+  romanizationDisabledLanguages: [] as string[],
+  translationDisabledLanguages: [] as string[],
+  endTimeMode: "total",
+  globalLyricOffset: 0,
+  richsyncOffsetTrim: 0,
+  lineOffsetTrim: 0,
+  isControlsDockEnabled: null as boolean | null,
+  controlsDockPosition: null as string | null,
+  isControlsDockAutoHideInFullscreenEnabled: null as boolean | null,
+  isUnisonPinnedDockEnabled: true,
+  unisonPinnedDockPosition: DOCK_DEFAULT_POSITION,
+  isUnisonAutoHideInFullscreenEnabled: true,
+  isDockSourceEnabled: true,
+  isDockTranslateEnabled: true,
+  isDockRomanizeEnabled: true,
+  isDockOffsetEnabled: true,
+  isDockRefreshEnabled: false,
+  isDockPictureInPictureEnabled: true,
+  dockControlsOrder: [] as string[],
+  preferredProviderList: null as string[] | null,
+};
+
+type PlaybackSettings = typeof playbackDefaults;
+
+async function readPlaybackSettings(): Promise<PlaybackSettings> {
+  try {
+    return (await chrome.storage.local.get(playbackDefaults)) as PlaybackSettings;
+  } catch (error) {
+    logError("Failed to read playback settings", error);
+    return playbackDefaults;
+  }
 }
 
-export function handleSettings(): void {
-  onFullScreenDisabled(
-    () => {
-      const layout = document.getElementById("layout");
-      const playerPage = document.getElementById("player-page");
+// A sync change can arrive while the renderer or the locale catalog is loading,
+// before the normal provider, language and popup listeners are installed.
+export async function loadInitialPlaybackSettings(
+  signal: AbortSignal,
+  ready: Promise<unknown>
+): Promise<PlaybackSettings> {
+  let changed = false;
+  const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    if ((area === "sync" || area === "local") && Object.keys(changes).some(key => Object.hasOwn(playbackDefaults, key))) changed = true;
+  };
+  chrome.storage.onChanged.addListener(onChange);
+  try {
+    let settings: PlaybackSettings;
+    do {
+      changed = false;
+      const preferences = readPlaybackSettings();
+      [settings] = await Promise.all([preferences, ready, loadLocaleOverride(preferences)]);
+    } while (changed && !signal.aborted);
+    return settings;
+  } finally {
+    chrome.storage.onChanged.removeListener(onChange);
+  }
+}
 
-      if (layout && playerPage) {
-        layout.setAttribute(LYRICS_DISABLED_ATTR, "");
-        playerPage.setAttribute(LYRICS_DISABLED_ATTR, "");
-      }
-      syncKaraoke();
-    },
-    () => {
-      const layout = document.getElementById("layout");
-      const playerPage = document.getElementById("player-page");
+let applied: PlaybackSettings | undefined;
 
-      if (layout && playerPage) {
-        layout.removeAttribute(LYRICS_DISABLED_ATTR);
-        playerPage.removeAttribute(LYRICS_DISABLED_ATTR);
-      }
-      syncKaraoke();
-    }
+function sameList(a: string[] | null, b: string[] | null): boolean {
+  return (
+    a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((entry, i) => entry === b[i]))
   );
+}
 
-  applyFullscreenControlsPref();
+export function applyPlaybackSettings(items: PlaybackSettings): void {
+  const previous = applied;
+  applied = items;
+  const probingSources = AppState.isControlsDockEnabled && AppState.isDockSourceEnabled;
+  const translationChanged =
+    AppState.isTranslateEnabled !== items.isTranslateEnabled ||
+    AppState.isRomanizationEnabled !== items.isRomanizationEnabled ||
+    AppState.translationLanguage !== (items.translationLanguage || "en") ||
+    !sameList(AppState.romanizationDisabledLanguages, items.romanizationDisabledLanguages) ||
+    !sameList(AppState.translationDisabledLanguages, items.translationDisabledLanguages);
+  configureLogging(items.isLogsEnabled !== false);
+  setCursorAutoHide(items.isCursorAutoHideEnabled);
 
-  getStorage({ isStylizedAnimationsEnabled: true }, items => {
-    setStylizedAnimations(items.isStylizedAnimationsEnabled !== false);
+  const pref = migrateFullscreenControlsPref(items);
+  const root = document.documentElement;
+  root.toggleAttribute(FULLSCREEN_CONTROLS_DISABLED_ATTR, pref === "off");
+  root.toggleAttribute(FULLSCREEN_CONTROLS_PINNED_ATTR, pref === "on");
+  for (const id of ["layout", "player-page"]) {
+    document.getElementById(id)?.toggleAttribute(LYRICS_DISABLED_ATTR, items.isFullScreenDisabled);
+  }
+  setStylizedAnimations(items.isStylizedAnimationsEnabled);
+
+  AppState.isTranslateEnabled = items.isTranslateEnabled;
+  AppState.isRomanizationEnabled = items.isRomanizationEnabled;
+  AppState.translationLanguage = items.translationLanguage || "en";
+  AppState.romanizationDisabledLanguages = items.romanizationDisabledLanguages || [];
+  AppState.translationDisabledLanguages = items.translationDisabledLanguages || [];
+  AppState.endTimeMode = items.endTimeMode === "remaining" ? "remaining" : "total";
+  AppState.isPassiveScrollEnabled = items.isPassiveScrollEnabled;
+  AppState.isKaraokeEnabled = items.isKaraokeEnabled !== false;
+  AppState.shouldInjectAlbumArt = items.isAlbumArtEnabled;
+  applyDockSettings(items);
+  // Applying offsets also refreshes the main, karaoke and picture-in-picture views.
+  applyGlobalOffsets({
+    globalLyricOffset: items.globalLyricOffset || 0,
+    richsyncOffsetTrim: items.richsyncOffsetTrim || 0,
+    lineOffsetTrim: items.lineOffsetTrim || 0,
   });
-
-  loadLyricsBlurSetting();
-  loadUnblurUpcomingLyricsSetting();
-  loadAutoHideInstrumentalBgSetting();
-  loadInstrumentalStyleSetting();
-  loadFooterSettings();
-  loadPerformanceSettings();
+  if (previous?.isAlbumArtEnabled !== items.isAlbumArtEnabled) reloadAlbumArt();
+  if (!previous) return;
+  syncDock();
+  // Presentation changes can retick the current song. Only restart selection when its inputs change.
+  if (translationChanged) clearTranslationCache();
+  if (
+    translationChanged ||
+    items.uiLanguage !== previous.uiLanguage ||
+    items.isAutoSwitchEnabled !== previous.isAutoSwitchEnabled ||
+    !sameList(items.preferredProviderList, previous.preferredProviderList) ||
+    (!probingSources && AppState.isControlsDockEnabled && AppState.isDockSourceEnabled)
+  ) {
+    reloadLyrics();
+  }
 }
 
 export function onAutoSwitchEnabled(enableAutoSwitch: EnableDisableCallback): void {
@@ -131,257 +178,6 @@ export function onFullScreenDisabled(
       disableFullScreen();
     } else {
       enableFullScreen();
-    }
-  });
-}
-
-export function onAlbumArtEnabled(enableAlbumArt: EnableDisableCallback, disableAlbumArt: EnableDisableCallback): void {
-  getStorage({ isAlbumArtEnabled: true }, items => {
-    if (items.isAlbumArtEnabled) {
-      enableAlbumArt();
-    } else {
-      disableAlbumArt();
-    }
-  });
-}
-
-function applyFullscreenControlsPref(): void {
-  getStorage(["fullscreenControlsPref", "isFullscreenControlsEnabled"], items => {
-    const pref = migrateFullscreenControlsPref(items);
-    const root = document.documentElement;
-    root.toggleAttribute(FULLSCREEN_CONTROLS_DISABLED_ATTR, pref === "off");
-    root.toggleAttribute(FULLSCREEN_CONTROLS_PINNED_ATTR, pref === "on");
-  });
-}
-
-const LYRICS_BLUR_DISABLED_ATTR = "blyrics-disable-lyrics-blur";
-
-function applyLyricsBlurSetting(disabled: boolean): void {
-  const prev = document.documentElement.hasAttribute(LYRICS_BLUR_DISABLED_ATTR);
-  document.documentElement.toggleAttribute(LYRICS_BLUR_DISABLED_ATTR, disabled);
-  if (prev !== disabled && readRendererMode(document)) {
-    refreshAppliedTheme();
-    mainView.relayout();
-  }
-}
-
-function loadLyricsBlurSetting(): void {
-  getStorage({ isLyricsBlurDisabled: false }, items => {
-    applyLyricsBlurSetting(items.isLyricsBlurDisabled === true);
-  });
-}
-
-const UNBLUR_UPCOMING_LYRICS_ATTR = "blyrics-unblur-upcoming";
-
-function applyUnblurUpcomingLyricsSetting(enabled: boolean): void {
-  const prev = document.documentElement.hasAttribute(UNBLUR_UPCOMING_LYRICS_ATTR);
-  document.documentElement.toggleAttribute(UNBLUR_UPCOMING_LYRICS_ATTR, enabled);
-  if (prev !== enabled && readRendererMode(document)) {
-    refreshAppliedTheme();
-    mainView.relayout();
-  }
-}
-
-function loadUnblurUpcomingLyricsSetting(): void {
-  getStorage({ isUnblurUpcomingLyricsEnabled: false }, items => {
-    applyUnblurUpcomingLyricsSetting(items.isUnblurUpcomingLyricsEnabled === true);
-  });
-}
-
-function applyAutoHideInstrumentalBgSetting(enabled: boolean): void {
-  const prev = document.documentElement.hasAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR);
-  document.documentElement.toggleAttribute(AUTO_HIDE_INSTRUMENTAL_BG_ATTR, enabled);
-  if (prev !== enabled && !readRendererMode(document)) {
-    syncActiveReveal(mainView);
-    retickMainView();
-  }
-}
-
-function loadAutoHideInstrumentalBgSetting(): void {
-  getStorage(AUTO_HIDE_INSTRUMENTAL_BG_DEFAULTS, items => {
-    applyAutoHideInstrumentalBgSetting(items.isAutoHideInstrumentalBackgroundEnabled !== false);
-  });
-}
-
-function applyInstrumentalStyleSetting(style: InstrumentalStyle): void {
-  const prev = document.documentElement.getAttribute(INSTRUMENTAL_STYLE_ATTR);
-  applyInstrumentalStyleAttribute(document, style);
-  const next = document.documentElement.getAttribute(INSTRUMENTAL_STYLE_ATTR);
-  if (prev === next) return;
-  mainView.refreshInstrumentalStyle?.();
-  if (!readRendererMode(document)) {
-    refreshActiveRevealInstrumental(mainView);
-    retickMainView();
-  }
-  refreshKaraokeInstrumentalStyle();
-}
-
-function loadInstrumentalStyleSetting(): void {
-  getStorage({ instrumentalStyle: INSTRUMENTAL_STYLE_DEFAULT }, items => {
-    applyInstrumentalStyleSetting(normalizeInstrumentalStyle(items.instrumentalStyle));
-  });
-}
-
-function applyFooterSettings(settings: FooterSettings): void {
-  AppState.footerSettings = settings;
-  syncFooterDisplay();
-}
-
-function loadFooterSettings(): void {
-  getStorage({ ...FOOTER_SETTINGS_DEFAULTS }, items => {
-    applyFooterSettings(normalizeFooterSettings(items));
-  });
-}
-
-function applyStylizedAnimationsSetting(enabled: boolean): void {
-  setStylizedAnimations(enabled);
-}
-
-function applyVisibilityCacheSetting(enabled: boolean): void {
-  if (AppState.isVisibilityCacheEnabled === enabled) return;
-  AppState.isVisibilityCacheEnabled = enabled;
-  if (enabled) {
-    invalidateViewVisibilityCache();
-  } else {
-    disposeVisibilityCache();
-  }
-}
-
-function applyAdCheckSetting(enabled: boolean): void {
-  if (AppState.isAdCheckEnabled === enabled) return;
-  AppState.isAdCheckEnabled = enabled;
-  syncAdCheckState();
-}
-
-function applyOptimizedScrollHostSetting(enabled: boolean): void {
-  if (AppState.isOptimizedScrollHostEnabled === enabled) return;
-  AppState.isOptimizedScrollHostEnabled = enabled;
-  if (!enabled) {
-    resetScrollHostCache();
-  }
-}
-
-function applyOptimizedProgressBarSetting(enabled: boolean): void {
-  if (AppState.isOptimizedProgressBarEnabled === enabled) return;
-  AppState.isOptimizedProgressBarEnabled = enabled;
-  syncProgressBarOptimizationState(enabled);
-}
-
-function applyFastPipArtworkSetting(enabled: boolean): void {
-  if (AppState.isFastPipArtworkEnabled === enabled) return;
-  AppState.isFastPipArtworkEnabled = enabled;
-}
-
-function applyIdleTickSuspensionSetting(enabled: boolean): void {
-  if (AppState.isIdleTickSuspensionEnabled === enabled) return;
-  AppState.isIdleTickSuspensionEnabled = enabled;
-  invalidateViewVisibilityCache();
-  if (enabled && AppState.areLyricsTicking && !isLyricsTabSelected()) {
-    AppState.areLyricsTicking = false;
-  }
-  requestAnimationLoopSync();
-}
-
-function applyFastDockProximitySetting(enabled: boolean): void {
-  if (AppState.isFastDockProximityEnabled === enabled) return;
-  AppState.isFastDockProximityEnabled = enabled;
-  syncDockProximityMode();
-}
-
-export function loadPerformanceSettings(): void {
-  getStorage(
-    {
-      isVisibilityCacheEnabled: true,
-      isAdCheckEnabled: false,
-      isOptimizedScrollHostEnabled: true,
-      isOptimizedProgressBarEnabled: false,
-      isFastPipArtworkEnabled: true,
-      isIdleTickSuspensionEnabled: true,
-      isFastDockProximityEnabled: true,
-      ...RENDERER_MODE_DEFAULTS,
-    },
-    items => {
-      applyVisibilityCacheSetting(items.isVisibilityCacheEnabled !== false);
-      applyAdCheckSetting(items.isAdCheckEnabled === true);
-      applyOptimizedScrollHostSetting(items.isOptimizedScrollHostEnabled !== false);
-      applyOptimizedProgressBarSetting(items.isOptimizedProgressBarEnabled === true);
-      applyFastPipArtworkSetting(items.isFastPipArtworkEnabled !== false);
-      applyIdleTickSuspensionSetting(items.isIdleTickSuspensionEnabled !== false);
-      applyFastDockProximitySetting(items.isFastDockProximityEnabled !== false);
-      void applyRendererModeSettings(items);
-    }
-  );
-}
-
-export function initPerformanceSettingsListener(): () => void {
-  const storageChanged = chrome?.storage?.onChanged;
-  if (!storageChanged) return () => undefined;
-
-  const onStorageChanged = (changes: Record<string, chrome.storage.StorageChange>, areaName: string): void => {
-    if (areaName !== "local") return;
-    if ("isVisibilityCacheEnabled" in changes) {
-      applyVisibilityCacheSetting(changes.isVisibilityCacheEnabled.newValue !== false);
-    }
-    if ("isAdCheckEnabled" in changes) {
-      applyAdCheckSetting(changes.isAdCheckEnabled.newValue === true);
-    }
-    if ("isOptimizedScrollHostEnabled" in changes) {
-      applyOptimizedScrollHostSetting(changes.isOptimizedScrollHostEnabled.newValue !== false);
-    }
-    if ("isOptimizedProgressBarEnabled" in changes) {
-      applyOptimizedProgressBarSetting(changes.isOptimizedProgressBarEnabled.newValue === true);
-    }
-    if ("isFastPipArtworkEnabled" in changes) {
-      applyFastPipArtworkSetting(changes.isFastPipArtworkEnabled.newValue !== false);
-    }
-    if ("isIdleTickSuspensionEnabled" in changes) {
-      applyIdleTickSuspensionSetting(changes.isIdleTickSuspensionEnabled.newValue !== false);
-    }
-    if ("isFastDockProximityEnabled" in changes) {
-      applyFastDockProximitySetting(changes.isFastDockProximityEnabled.newValue !== false);
-    }
-    if ("isStylizedAnimationsEnabled" in changes) {
-      applyStylizedAnimationsSetting(changes.isStylizedAnimationsEnabled.newValue !== false);
-    }
-    if ("isLyricsBlurDisabled" in changes) {
-      applyLyricsBlurSetting(changes.isLyricsBlurDisabled.newValue === true);
-    }
-    if ("isUnblurUpcomingLyricsEnabled" in changes) {
-      applyUnblurUpcomingLyricsSetting(changes.isUnblurUpcomingLyricsEnabled.newValue === true);
-    }
-    if ("isAutoHideInstrumentalBackgroundEnabled" in changes) {
-      applyAutoHideInstrumentalBgSetting(changes.isAutoHideInstrumentalBackgroundEnabled.newValue !== false);
-    }
-    if ("instrumentalStyle" in changes) {
-      applyInstrumentalStyleSetting(normalizeInstrumentalStyle(changes.instrumentalStyle.newValue));
-    }
-    if (FOOTER_SETTING_KEYS.some(key => key in changes)) {
-      const next = { ...AppState.footerSettings } as Record<keyof FooterSettings, unknown>;
-      for (const key of FOOTER_SETTING_KEYS) {
-        if (key in changes) next[key] = changes[key].newValue;
-      }
-      applyFooterSettings(normalizeFooterSettings(next));
-    }
-    if ("isWebglLyricsEnabled" in changes) {
-      void applyRendererModeSettings({ isWebglLyricsEnabled: changes.isWebglLyricsEnabled.newValue }).then(() => {
-        syncActiveReveal(mainView);
-      });
-    }
-  };
-
-  storageChanged.addListener(onStorageChanged);
-  return () => storageChanged.removeListener(onStorageChanged);
-}
-
-function onAutoHideCursor(
-  enableCursorAutoHide: EnableDisableCallback,
-  disableCursorAutoHide: EnableDisableCallback
-): void {
-  getStorage({ isCursorAutoHideEnabled: true }, items => {
-    if (items.isCursorAutoHideEnabled) {
-      enableCursorAutoHide();
-    } else {
-      disableCursorAutoHide();
     }
   });
 }
@@ -450,22 +246,14 @@ function syncCursorListener(): void {
   }
 }
 
-export function hideCursorOnIdle(): void {
+function setCursorAutoHide(enabled: boolean): void {
   if (!fullscreenCursorHandlersRegistered) {
     fullscreenCursorHandlersRegistered = true;
     onFullscreenChange(syncCursorListener, syncCursorListener);
   }
 
-  onAutoHideCursor(
-    () => {
-      cursorAutoHideSettingEnabled = true;
-      syncCursorListener();
-    },
-    () => {
-      cursorAutoHideSettingEnabled = false;
-      syncCursorListener();
-    }
-  );
+  cursorAutoHideSettingEnabled = enabled;
+  syncCursorListener();
 }
 
 export function listenForPopupMessages(): void {
@@ -474,7 +262,7 @@ export function listenForPopupMessages(): void {
   }
   hasInitializedMessageListener = true;
 
-  chrome.runtime?.onConnect?.addListener(port => {
+  chrome.runtime.onConnect.addListener(port => {
     if (port.name !== RENDERER_PORT) return;
     const unsubscribe = observeRendererCompatibility(active => port.postMessage(active));
     port.onDisconnect.addListener(unsubscribe);
@@ -482,79 +270,22 @@ export function listenForPopupMessages(): void {
 
   chrome.runtime.onMessage.addListener((request, _, sendResponse) => {
     logContent("Received message:", request.action);
-    if (request.action === "applyStyles") {
-      logContent("Processing applyStyles, RICS length:", request.ricsSource?.length);
-      if (request.ricsSource) {
-        logContent("Compiling RICS and applying styles");
-        void applyThemeSource(request.ricsSource).then(() => mainView.relayout());
-      } else {
-        logContent("Loading styles from storage");
-        getAndApplyCustomStyles().then(() => {
-          mainView.relayout();
-          logContent("Styles loaded from storage and applied");
-        });
-      }
-    } else if (request.action === "updateSettings") {
-      clearTranslationCache();
-      applyLoggingSetting();
-      hideCursorOnIdle();
-      handleSettings();
-      loadTranslationSettings();
-      loadLyricOffsetSettings();
-      loadPassiveScrollSetting();
-      loadKaraokeSettings(syncKaraoke);
-      loadDockSettings(() => {
-        syncDock();
-        hideDockOnIdleInFullscreen();
-      });
-      AppState.shouldInjectAlbumArt = "Unknown";
-      onAlbumArtEnabled(
-        () => {
-          AppState.shouldInjectAlbumArt = true;
-          reloadAlbumArt();
-        },
-        () => {
-          AppState.shouldInjectAlbumArt = false;
-          reloadAlbumArt();
-        }
-      );
-      getAndApplyCustomStyles();
-      if (request.settings && FOOTER_SETTING_KEYS.some(key => key in request.settings)) {
-        applyFooterSettings(normalizeFooterSettings({ ...AppState.footerSettings, ...request.settings }));
-      }
-      if (request.settings && "instrumentalStyle" in request.settings) {
-        applyInstrumentalStyleSetting(normalizeInstrumentalStyle(request.settings.instrumentalStyle));
-      }
-      if (request.settings && "isWebglLyricsEnabled" in request.settings) {
-        void applyRendererModeSettings(request.settings).then(() => {
-          syncActiveReveal(mainView);
-          reloadLyrics();
-        });
-      } else {
-        reloadLyrics();
-      }
+    if (request.action === "updateSettings") {
+      void readPlaybackSettings().then(applyPlaybackSettings);
     } else if (request.action === "reloadLyrics") {
       reloadLyrics();
       sendResponse({ success: true });
-    } else if (request.action === "refreshLyrics") {
-      refreshCurrentSong().then(
+    } else if (request.action === "refreshLyrics" || request.action === "clearSongOffsets") {
+      const work = request.action === "refreshLyrics" ? refreshCurrentSong() : clearSongOffsets();
+      work.then(
         () => sendResponse({ success: true }),
         error => {
-          logContent("refreshLyrics failed:", error);
+          logContent(request.action, "failed:", error);
           sendResponse({ success: false });
         }
       );
       return true;
     }
-  });
-}
-
-export function loadPassiveScrollSetting(): void {
-  getStorage({ isPassiveScrollEnabled: true }, items => {
-    AppState.isPassiveScrollEnabled = items.isPassiveScrollEnabled;
-    // The side panel reads this off AppState every tick. The floating window only sees the copy
-    // that rode over on the last payload, so a change reaches it on a republish or not at all.
-    publishSecondaryViews();
   });
 }
 
@@ -570,36 +301,19 @@ function normalizeDockControlsOrder(stored: unknown): string[] {
   return unique;
 }
 
-export function loadDockSettings(callback?: () => void): void {
-  getStorage(
-    [
-      "isControlsDockEnabled",
-      "isControlsDockAutoHideInFullscreenEnabled",
-      "isUnisonPinnedDockEnabled",
-      "isUnisonAutoHideInFullscreenEnabled",
-      "isDockSourceEnabled",
-      "isDockTranslateEnabled",
-      "isDockRomanizeEnabled",
-      "isDockOffsetEnabled",
-      "isDockRefreshEnabled",
-      "isDockPictureInPictureEnabled",
-      "dockControlsOrder",
-    ],
-    items => {
-      AppState.isControlsDockEnabled = items.isControlsDockEnabled ?? items.isUnisonPinnedDockEnabled ?? true;
-      AppState.controlsDockPosition = DOCK_DEFAULT_POSITION;
-      AppState.isControlsDockAutoHideInFullscreenEnabled =
-        items.isControlsDockAutoHideInFullscreenEnabled ?? items.isUnisonAutoHideInFullscreenEnabled ?? true;
-      AppState.isDockSourceEnabled = items.isDockSourceEnabled ?? true;
-      AppState.isDockTranslateEnabled = items.isDockTranslateEnabled ?? true;
-      AppState.isDockRomanizeEnabled = items.isDockRomanizeEnabled ?? true;
-      AppState.isDockOffsetEnabled = items.isDockOffsetEnabled ?? true;
-      AppState.isDockRefreshEnabled = items.isDockRefreshEnabled ?? true;
-      AppState.isDockPictureInPictureEnabled = items.isDockPictureInPictureEnabled ?? true;
-      AppState.dockControlsOrder = normalizeDockControlsOrder(items.dockControlsOrder);
-      callback?.();
-    }
-  );
+function applyDockSettings(items: PlaybackSettings): void {
+  AppState.isControlsDockEnabled = items.isControlsDockEnabled ?? items.isUnisonPinnedDockEnabled ?? true;
+  AppState.controlsDockPosition = items.controlsDockPosition ?? items.unisonPinnedDockPosition ?? DOCK_DEFAULT_POSITION;
+  AppState.isControlsDockAutoHideInFullscreenEnabled =
+    items.isControlsDockAutoHideInFullscreenEnabled ?? items.isUnisonAutoHideInFullscreenEnabled ?? true;
+  AppState.isDockSourceEnabled = items.isDockSourceEnabled ?? true;
+  AppState.isDockTranslateEnabled = items.isDockTranslateEnabled ?? true;
+  AppState.isDockRomanizeEnabled = items.isDockRomanizeEnabled ?? true;
+  AppState.isDockOffsetEnabled = items.isDockOffsetEnabled ?? true;
+  AppState.isDockRefreshEnabled = items.isDockRefreshEnabled ?? false;
+  AppState.isDockPictureInPictureEnabled = items.isDockPictureInPictureEnabled ?? true;
+  AppState.dockControlsOrder = normalizeDockControlsOrder(items.dockControlsOrder);
+  hideDockOnIdleInFullscreen();
 }
 
 function syncDock(): void {
@@ -630,7 +344,7 @@ function setDockIdleHidden(hidden: boolean): void {
   }
 }
 
-export function hideDockOnIdleInFullscreen(): void {
+function hideDockOnIdleInFullscreen(): void {
   dockIdle?.stop();
   dockIdle = null;
   setDockIdleHidden(false);
@@ -650,54 +364,6 @@ export function hideDockOnIdleInFullscreen(): void {
       }
       setDockIdleHidden(true);
       visible = false;
-    }
-  );
-}
-
-/**
- * Loads translation and romanization settings from storage and updates AppState.
- */
-export function loadTranslationSettings(): void {
-  getStorage(
-    {
-      isTranslateEnabled: false,
-      isRomanizationEnabled: false,
-      translationLanguage: "en",
-      romanizationDisabledLanguages: [],
-      translationDisabledLanguages: [],
-    },
-    items => {
-      AppState.isTranslateEnabled = items.isTranslateEnabled;
-      AppState.isRomanizationEnabled = items.isRomanizationEnabled;
-      AppState.translationLanguage = items.translationLanguage || "en";
-      AppState.romanizationDisabledLanguages = items.romanizationDisabledLanguages || [];
-      AppState.translationDisabledLanguages = items.translationDisabledLanguages || [];
-    }
-  );
-}
-
-export function loadEndTimeModeSetting(): void {
-  getStorage({ endTimeMode: "total" }, items => {
-    AppState.endTimeMode = items.endTimeMode === "remaining" ? "remaining" : "total";
-  });
-}
-
-/**
- * Loads the global and per-sync-type lyric offsets from storage into AppState.
- */
-export function loadLyricOffsetSettings(): void {
-  getStorage(
-    {
-      globalLyricOffset: 0,
-      richsyncOffsetTrim: 0,
-      lineOffsetTrim: 0,
-    },
-    items => {
-      applyGlobalOffsets({
-        globalLyricOffset: items.globalLyricOffset || 0,
-        richsyncOffsetTrim: items.richsyncOffsetTrim || 0,
-        lineOffsetTrim: items.lineOffsetTrim || 0,
-      });
     }
   );
 }

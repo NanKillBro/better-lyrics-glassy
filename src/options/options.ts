@@ -1,3 +1,4 @@
+declare const __BL_WEBGL_BACKGROUND__: boolean;
 declare const __BL_GPU_BACKGROUND__: boolean;
 // Function to save user options
 
@@ -17,7 +18,7 @@ import {
   initI18n,
   loadLocaleOverride,
   resolveUiLanguage,
-  SUPPORTED_LOCALES,
+  localeOptions,
   t,
   uiLocale,
 } from "@core/i18n";
@@ -37,36 +38,27 @@ import {
   clearLyricCache,
   getOffsetInfo,
   getStorageBreakdown,
+  StorageStats,
   type StorageBreakdown,
   type StorageCategory,
 } from "@core/storage";
 import { KARAOKE_DEFAULTS } from "@modules/karaoke/defaults";
 import { syncTypeColors } from "@modules/ui/lyricsDock/icons";
 import { type FullscreenControlsPref, migrateFullscreenControlsPref } from "@modules/settings/fullscreenControls";
-import {
-  FOOTER_SETTING_KEYS,
-  FOOTER_SETTINGS_DEFAULTS,
-  type FooterSettings,
-  normalizeFooterSettings,
-} from "@modules/settings/footerSettings";
-import {
-  INSTRUMENTAL_STYLE_DEFAULT,
-  type InstrumentalStyle,
-  normalizeInstrumentalStyle,
-} from "@modules/settings/instrumentalStyle";
 import { mergePreferredProviders } from "@modules/lyrics/providers/providerList";
 import { fetchOwnGamification, renderIdentityStats } from "@modules/unison/gamificationRender";
 import type Sortable from "sortablejs";
 import { initializeThemes } from "@/options/editor/themesUi";
 import { openEditCSS, openOptions } from "@/options/editor/ui/dom";
 import { showModal } from "@/options/editor/ui/feedback";
-import { initStoreUI, setupYourThemesButton } from "@/options/store/store";
+import { initStoreUI } from "@/options/store/store";
 import { checkForStableRelease } from "@/options/updateNotice";
-import { openExtensionPage } from "@/options/extensionPage";
 import { errorCore, warnCore } from "@core/logger";
 
 import { normalizeVideoQualitySettings, type VideoQualitySettings } from "@modules/settings/videoQuality";
 import { syncVideoQualityControls, videoQualityOptions } from "@/options/videoQualityControls";
+import { createTriSwitch, type TriSwitch } from "@/ui/triSwitch";
+import { formatBytes } from "@/options/formatBytes";
 import { mountDropdownField, setDropdownFieldValue } from "@/options/dropdownFields";
 import { TRANSLATION_LANGUAGES } from "@/options/translationLanguages";
 import { observeSupportStage, renderAboutLinks, renderSupporters } from "@/options/aboutPage";
@@ -96,16 +88,10 @@ import {
 } from "@/options/identityBackup";
 import { attachDeclaredScrollFades, attachScrollFade } from "@/ui/scrollFade";
 import { createSyncIcon, createSyncTag, syncTypeLabel } from "@/ui/syncTag";
+import { initBackgroundSettings } from "@/options/backgroundSettings";
 import { initTooltips } from "@/ui/tooltip";
-import {
-  readRendererModeForm,
-  RENDERER_MODE_DEFAULTS,
-  type RendererModeOptions,
-  syncOptionsRendererModeStyles,
-  writeRendererModeForm,
-} from "@/options/rendererModeControls";
 
-interface Options extends VideoQualitySettings, RendererModeOptions, FooterSettings {
+interface Options extends VideoQualitySettings {
   isLogsEnabled: boolean;
   isAutoSwitchEnabled: boolean;
   isAlbumArtEnabled: boolean;
@@ -116,17 +102,6 @@ interface Options extends VideoQualitySettings, RendererModeOptions, FooterSetti
   fullscreenControlsPref: FullscreenControlsPref;
   isStylizedAnimationsEnabled: boolean;
   isPassiveScrollEnabled: boolean;
-  isUnblurUpcomingLyricsEnabled: boolean;
-  isAutoHideInstrumentalBackgroundEnabled: boolean;
-  instrumentalStyle: InstrumentalStyle;
-  isLyricsBlurDisabled: boolean;
-  isVisibilityCacheEnabled: boolean;
-  isIdleTickSuspensionEnabled: boolean;
-  isAdCheckEnabled: boolean;
-  isOptimizedScrollHostEnabled: boolean;
-  isOptimizedProgressBarEnabled: boolean;
-  isFastDockProximityEnabled: boolean;
-  isFastPipArtworkEnabled: boolean;
   isPictureInPictureEnabled: boolean;
   isPictureInPictureAutoRestoreEnabled: boolean;
   pipWindowLayout: string;
@@ -188,12 +163,6 @@ const getOptionsFromForm = (): Options => {
     ...normalizeVideoQualitySettings({
       isHighResolutionVideoEnabled: (document.getElementById("isHighResolutionVideoEnabled") as HTMLInputElement)
         .checked,
-      isOptimizedVideoQualityEnabled: (
-        document.getElementById("isOptimizedVideoQualityEnabled") as HTMLInputElement
-      ).checked,
-      isVideoQualityStallRecoveryEnabled: (
-        document.getElementById("isVideoQualityStallRecoveryEnabled") as HTMLInputElement
-      ).checked,
       preferredVideoQuality: (document.getElementById("preferredVideoQuality") as HTMLInputElement).value,
     }),
     isLogsEnabled: (document.getElementById("logs") as HTMLInputElement).checked,
@@ -203,26 +172,9 @@ const getOptionsFromForm = (): Options => {
     isGpuBackgroundEnabled: (document.getElementById("isGpuBackgroundEnabled") as HTMLInputElement).checked,
     isGpuBackgroundHdrEnabled: (document.getElementById("isGpuBackgroundHdrEnabled") as HTMLInputElement).checked,
     isFullScreenDisabled: (document.getElementById("isFullScreenDisabled") as HTMLInputElement).checked,
-    fullscreenControlsPref: getTriSwitchState("fullscreenControlsSwitch"),
+    fullscreenControlsPref: fullscreenControlsSwitch.state(),
     isStylizedAnimationsEnabled: (document.getElementById("isStylizedAnimationsEnabled") as HTMLInputElement).checked,
     isPassiveScrollEnabled: (document.getElementById("isPassiveScrollEnabled") as HTMLInputElement).checked,
-    isUnblurUpcomingLyricsEnabled: (document.getElementById("isUnblurUpcomingLyricsEnabled") as HTMLInputElement)
-      .checked,
-    isAutoHideInstrumentalBackgroundEnabled: (
-      document.getElementById("isAutoHideInstrumentalBackgroundEnabled") as HTMLInputElement
-    ).checked,
-    instrumentalStyle: normalizeInstrumentalStyle((document.getElementById("instrumentalStyle") as HTMLInputElement).value),
-    isLyricsBlurDisabled: (document.getElementById("isLyricsBlurDisabled") as HTMLInputElement).checked,
-    isVisibilityCacheEnabled: (document.getElementById("isVisibilityCacheEnabled") as HTMLInputElement).checked,
-    isIdleTickSuspensionEnabled: (document.getElementById("isIdleTickSuspensionEnabled") as HTMLInputElement).checked,
-    isAdCheckEnabled: (document.getElementById("isAdCheckEnabled") as HTMLInputElement).checked,
-    isOptimizedScrollHostEnabled: (document.getElementById("isOptimizedScrollHostEnabled") as HTMLInputElement).checked,
-    isOptimizedProgressBarEnabled: (document.getElementById("isOptimizedProgressBarEnabled") as HTMLInputElement)
-      .checked,
-    isFastDockProximityEnabled: (document.getElementById("isFastDockProximityEnabled") as HTMLInputElement).checked,
-    isFastPipArtworkEnabled: (document.getElementById("isFastPipArtworkEnabled") as HTMLInputElement).checked,
-    ...readRendererModeForm(),
-    ...readFooterSettingsForm(),
     isPictureInPictureEnabled: (document.getElementById("isPictureInPictureEnabled") as HTMLInputElement).checked,
     isPictureInPictureAutoRestoreEnabled: (
       document.getElementById("isPictureInPictureAutoRestoreEnabled") as HTMLInputElement
@@ -243,7 +195,7 @@ const getOptionsFromForm = (): Options => {
     translationDisabledLanguages: translationDisabledLanguages,
     uiLanguage: (document.getElementById("uiLanguage") as HTMLInputElement).value,
     isControlsDockEnabled: (document.getElementById("isUnisonPinnedDockEnabled") as HTMLInputElement).checked,
-    controlsDockPosition: DOCK_DEFAULT_POSITION,
+    controlsDockPosition: getSelectedUnisonPosition(),
     isControlsDockAutoHideInFullscreenEnabled: (
       document.getElementById("isUnisonAutoHideInFullscreenEnabled") as HTMLInputElement
     ).checked,
@@ -260,6 +212,11 @@ const getOptionsFromForm = (): Options => {
     lineOffsetTrim: parseFloat((document.getElementById("lineOffsetTrim") as HTMLInputElement).value) || 0,
   };
 };
+
+function getSelectedUnisonPosition(): string {
+  const selected = document.querySelector<HTMLElement>("#unison-position-frame .position-cell[data-selected='true']");
+  return selected?.dataset.pos ?? DOCK_DEFAULT_POSITION;
+}
 
 function getDockControlsOrder(): string[] {
   const cells = document.querySelectorAll<HTMLElement>(".controls-shown-picker .control-cell");
@@ -283,68 +240,41 @@ function setDockControlsOrderInForm(order: string[]): void {
 
 // Function to save options to Chrome storage
 const saveOptionsToStorage = (options: Options): void => {
-  syncOptionsRendererModeStyles(options);
   chrome.storage.local.set(options, () => {
     if (!chrome.runtime.lastError) flashSaved();
-    try {
-      chrome.tabs?.query({ url: "https://music.youtube.com/*" }, tabs => {
-        tabs?.forEach(tab => {
-          if (tab.id == null) return;
-          chrome.tabs
-            .sendMessage(tab.id, {
-              action: "updateSettings",
-              settings: options,
-            })
-            .catch(() => {});
+    chrome.tabs.query({ url: "https://music.youtube.com/*" }, tabs => {
+      tabs.forEach(tab => {
+        chrome.tabs.sendMessage(tab.id!, {
+          action: "updateSettings",
+          settings: options,
         });
       });
-    } catch {
-      // chrome.tabs is unavailable in the Electron host
-    }
+    });
   });
 };
 
-const reloadYouTubeMusicLyrics = async (): Promise<void> => {
-  try {
-    const tabs = await chrome.tabs.query({ url: "https://music.youtube.com/*" });
-    const results = await Promise.allSettled(
-      tabs.flatMap(tab => (tab.id == null ? [] : [chrome.tabs.sendMessage(tab.id, { action: "reloadLyrics" })]))
-    );
-    for (const result of results) {
-      if (result.status === "rejected") warnCore("reloadLyrics send failed:", result.reason);
-    }
-  } catch (error) {
-    warnCore("reloadLyrics is unavailable in this host:", error);
+const notifyPlayers = async (action: "reloadLyrics" | "clearSongOffsets"): Promise<void> => {
+  const tabs = await chrome.tabs.query({ url: "https://music.youtube.com/*" });
+  const results = await Promise.allSettled(
+    tabs.flatMap(tab => (tab.id == null ? [] : [chrome.tabs.sendMessage(tab.id, { action })]))
+  );
+  for (const result of results) {
+    if (result.status === "rejected") warnCore(action, "send failed:", result.reason);
   }
 };
 
 const clearTransientLyrics = async (): Promise<void> => {
   try {
-    const before = await renderCacheStats();
-    if (before.lyrics.songs === 0 && before.bytes.lyrics === 0) {
+    if ((await clearLyricCache()) === 0) {
       toast.info(t("options_alert_nothingToClear"));
       return;
     }
-    await clearLyricCache();
-    await renderCacheStats();
-    await reloadYouTubeMusicLyrics();
+    await notifyPlayers("reloadLyrics");
     toast.success(t("options_alert_cacheCleared"));
   } catch (error) {
     errorCore("Failed to clear cached lyrics:", error);
     toast.error(t("options_alert_cacheClearFailed"));
   }
-};
-
-const _formatBytes = (bytes: number, decimals = 2): string => {
-  if (!+bytes) return "0 Bytes";
-
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ["Bytes", "KB", "MB", "GB", "TB"];
-
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-
-  return `${parseFloat((bytes / k ** i).toFixed(dm))} ${sizes[i]}`;
 };
 
 // -- Cache stats --------------------------
@@ -357,10 +287,9 @@ const STORAGE_SEGMENTS: { category: StorageCategory; key: string; color: string 
 ];
 const SYNC_TYPES: SyncType[] = ["syllable", "word", "line", "unsynced"];
 
-const renderCacheStats = async (): Promise<StorageBreakdown> => {
-  const breakdown = await getStorageBreakdown();
+const renderCacheStats = (breakdown: StorageBreakdown): void => {
   document.getElementById("lyrics-count")!.textContent = breakdown.lyrics.songs.toLocaleString(uiLocale());
-  document.getElementById("storage-size")!.textContent = _formatBytes(breakdown.totalBytes);
+  document.getElementById("storage-size")!.textContent = formatBytes(breakdown.totalBytes);
   renderStatBar(
     document.getElementById("lyrics-bar")!,
     SYNC_TYPES.map(type => ({
@@ -379,63 +308,74 @@ const renderCacheStats = async (): Promise<StorageBreakdown> => {
     STORAGE_SEGMENTS.map(({ category, key, color }) => ({
       value: breakdown.bytes[category],
       color,
-      label: t("options_general_segment", [t(key), _formatBytes(breakdown.bytes[category])]),
+      label: t("options_general_segment", [t(key), formatBytes(breakdown.bytes[category])]),
     }))
   );
-  return breakdown;
 };
 
-let cacheStatsRefreshQueued = false;
-
-const refreshCacheStats = (): void => {
-  if (cacheStatsRefreshQueued) return;
-  cacheStatsRefreshQueued = true;
-  setTimeout(() => {
-    cacheStatsRefreshQueued = false;
-    renderCacheStats().catch(error => errorCore("Failed to read cache stats:", error));
-  }, 0);
-};
-
-const subscribeToCacheStats = (): void => {
-  refreshCacheStats();
-  chrome.storage.onChanged.addListener((_changes, area) => {
-    if (area === "local") refreshCacheStats();
+function initPopupPages(): void {
+  const general = document.getElementById("general-content")!;
+  let stats: StorageStats | undefined;
+  let dirty = true;
+  let pending = false;
+  const needsRefresh = () => dirty && !document.hidden && general.classList.contains("active");
+  const refresh = (): void => {
+    if (pending || !needsRefresh()) return;
+    pending = true;
+    requestAnimationFrame(async () => {
+      while (needsRefresh()) {
+        dirty = false;
+        try {
+          const breakdown = await getStorageBreakdown((stats ??= new StorageStats()));
+          if (!dirty) renderCacheStats(breakdown);
+        } catch (error) {
+          errorCore("Failed to read cache stats:", error);
+        }
+      }
+      pending = false;
+    });
+  };
+  chrome.storage.local.onChanged.addListener(changes => {
+    dirty = true;
+    if (needsRefresh()) stats?.update(changes);
+    else stats = undefined;
+    refresh();
   });
-};
+  document.addEventListener("visibilitychange", refresh);
+  const firstShow = new Map([
+    ["identity-content", initIdentityUI],
+    ["about-content", () => renderSupporters(document)],
+  ]);
+  const onPageShown = (page: HTMLElement): void => {
+    if (page === general) refresh();
+    const initialize = firstShow.get(page.id);
+    if (initialize) {
+      firstShow.delete(page.id);
+      initialize().catch(error => warnCore("Could not load", page.id, error));
+    }
+    pageCard(page)?.place(true);
+  };
+  initPopupTabs(onPageShown);
+  initAboutToggle(onPageShown);
+  refresh();
+}
 
 // Function to restore user options
 const restoreOptions = (): void => {
-  subscribeToCacheStats();
-
   const defaultOptions: Options = {
     isHighResolutionVideoEnabled: false,
-    isOptimizedVideoQualityEnabled: true,
-    isVideoQualityStallRecoveryEnabled: true,
     preferredVideoQuality: "auto",
     isLogsEnabled: true,
     isAutoSwitchEnabled: false,
     isAlbumArtEnabled: true,
-    isAnimatedAlbumArtEnabled: false,
-    isGpuBackgroundEnabled: false,
+    isAnimatedAlbumArtEnabled: true,
+    isGpuBackgroundEnabled: true,
     isGpuBackgroundHdrEnabled: false,
     isCursorAutoHideEnabled: true,
     isFullScreenDisabled: false,
-    fullscreenControlsPref: "off",
+    fullscreenControlsPref: "auto",
     isStylizedAnimationsEnabled: true,
     isPassiveScrollEnabled: true,
-    isUnblurUpcomingLyricsEnabled: false,
-    isAutoHideInstrumentalBackgroundEnabled: true,
-    instrumentalStyle: INSTRUMENTAL_STYLE_DEFAULT,
-    isLyricsBlurDisabled: false,
-    isVisibilityCacheEnabled: true,
-    isIdleTickSuspensionEnabled: true,
-    isAdCheckEnabled: false,
-    isOptimizedScrollHostEnabled: true,
-    isOptimizedProgressBarEnabled: false,
-    isFastDockProximityEnabled: true,
-    isFastPipArtworkEnabled: true,
-    ...RENDERER_MODE_DEFAULTS,
-    ...FOOTER_SETTINGS_DEFAULTS,
     isPictureInPictureEnabled: true,
     isPictureInPictureAutoRestoreEnabled: false,
     pipWindowLayout: "horizontal",
@@ -476,7 +416,7 @@ const restoreOptions = (): void => {
     isDockTranslateEnabled: true,
     isDockRomanizeEnabled: true,
     isDockOffsetEnabled: true,
-    isDockRefreshEnabled: true,
+    isDockRefreshEnabled: false,
     isDockPictureInPictureEnabled: true,
     dockControlsOrder: [...DOCK_CONTROL_ORDER_DEFAULT],
     globalLyricOffset: 0,
@@ -488,6 +428,7 @@ const restoreOptions = (): void => {
     ...Object.keys(defaultOptions),
     "isFullscreenControlsEnabled",
     "isUnisonPinnedDockEnabled",
+    "unisonPinnedDockPosition",
     "isUnisonAutoHideInFullscreenEnabled",
   ];
 
@@ -495,11 +436,11 @@ const restoreOptions = (): void => {
     setOptionsInForm({
       ...defaultOptions,
       ...(raw as Options),
-      instrumentalStyle: normalizeInstrumentalStyle(raw.instrumentalStyle),
       fullscreenControlsPref: migrateFullscreenControlsPref(raw),
       isControlsDockEnabled:
         raw.isControlsDockEnabled ?? raw.isUnisonPinnedDockEnabled ?? defaultOptions.isControlsDockEnabled,
-      controlsDockPosition: DOCK_DEFAULT_POSITION,
+      controlsDockPosition:
+        raw.controlsDockPosition ?? raw.unisonPinnedDockPosition ?? defaultOptions.controlsDockPosition,
       isControlsDockAutoHideInFullscreenEnabled:
         raw.isControlsDockAutoHideInFullscreenEnabled ??
         raw.isUnisonAutoHideInFullscreenEnabled ??
@@ -509,8 +450,8 @@ const restoreOptions = (): void => {
 
   document.getElementById("clear-cache")!.addEventListener("click", () => clearTransientLyrics());
   setupUnisonActionsModal();
-  initFooterModal();
   initPictureInPictureModal();
+  initBackgroundSettings();
   initOffsetModal();
 };
 
@@ -519,19 +460,18 @@ const setOptionsInForm = (items: Options): void => {
   const videoSettings = normalizeVideoQualitySettings(items);
   (document.getElementById("isHighResolutionVideoEnabled") as HTMLInputElement).checked =
     videoSettings.isHighResolutionVideoEnabled;
-  (document.getElementById("isOptimizedVideoQualityEnabled") as HTMLInputElement).checked =
-    videoSettings.isOptimizedVideoQualityEnabled;
-  (document.getElementById("isVideoQualityStallRecoveryEnabled") as HTMLInputElement).checked =
-    videoSettings.isVideoQualityStallRecoveryEnabled;
   setDropdownFieldValue("preferredVideoQuality", videoSettings.preferredVideoQuality);
   syncVideoQualityControls(document);
   (document.getElementById("logs") as HTMLInputElement).checked = items.isLogsEnabled;
   (document.getElementById("albumArt") as HTMLInputElement).checked = items.isAlbumArtEnabled;
-  if (!__BL_GPU_BACKGROUND__ || !navigator.gpu) {
-    for (const id of ["isGpuBackgroundEnabled", "isGpuBackgroundHdrEnabled"]) {
-      const row = document.getElementById(id)?.closest<HTMLElement>(".ui-row");
-      if (row) row.style.display = "none";
-    }
+  const webgpu = __BL_GPU_BACKGROUND__ && !!navigator.gpu;
+  const webgl = __BL_WEBGL_BACKGROUND__ && "WebGL2RenderingContext" in window;
+  for (const [id, available] of Object.entries({
+    isGpuBackgroundEnabled: webgpu || webgl,
+    isGpuBackgroundHdrEnabled: webgpu,
+  })) {
+    const row = document.getElementById(id)?.closest<HTMLElement>(".ui-row");
+    if (row) row.style.display = available ? "" : "none";
   }
   (document.getElementById("isAnimatedAlbumArtEnabled") as HTMLInputElement).checked = items.isAnimatedAlbumArtEnabled;
   (document.getElementById("isGpuBackgroundEnabled") as HTMLInputElement).checked = items.isGpuBackgroundEnabled;
@@ -539,30 +479,11 @@ const setOptionsInForm = (items: Options): void => {
   (document.getElementById("autoSwitch") as HTMLInputElement).checked = items.isAutoSwitchEnabled;
   (document.getElementById("cursorAutoHide") as HTMLInputElement).checked = items.isCursorAutoHideEnabled;
   (document.getElementById("isFullScreenDisabled") as HTMLInputElement).checked = items.isFullScreenDisabled;
-  setTriSwitchState("fullscreenControlsSwitch", items.fullscreenControlsPref);
+  fullscreenControlsSwitch.set(items.fullscreenControlsPref);
   (document.getElementById("isStylizedAnimationsEnabled") as HTMLInputElement).checked =
     items.isStylizedAnimationsEnabled;
   syncFullscreenDependents();
   (document.getElementById("isPassiveScrollEnabled") as HTMLInputElement).checked = items.isPassiveScrollEnabled;
-  (document.getElementById("isUnblurUpcomingLyricsEnabled") as HTMLInputElement).checked =
-    items.isUnblurUpcomingLyricsEnabled;
-  (document.getElementById("isAutoHideInstrumentalBackgroundEnabled") as HTMLInputElement).checked =
-    items.isAutoHideInstrumentalBackgroundEnabled;
-  setDropdownFieldValue("instrumentalStyle", normalizeInstrumentalStyle(items.instrumentalStyle));
-  (document.getElementById("isLyricsBlurDisabled") as HTMLInputElement).checked = items.isLyricsBlurDisabled;
-  (document.getElementById("isVisibilityCacheEnabled") as HTMLInputElement).checked = items.isVisibilityCacheEnabled;
-  (document.getElementById("isIdleTickSuspensionEnabled") as HTMLInputElement).checked =
-    items.isIdleTickSuspensionEnabled;
-  (document.getElementById("isAdCheckEnabled") as HTMLInputElement).checked = items.isAdCheckEnabled;
-  (document.getElementById("isOptimizedScrollHostEnabled") as HTMLInputElement).checked =
-    items.isOptimizedScrollHostEnabled;
-  (document.getElementById("isOptimizedProgressBarEnabled") as HTMLInputElement).checked =
-    items.isOptimizedProgressBarEnabled;
-  (document.getElementById("isFastDockProximityEnabled") as HTMLInputElement).checked =
-    items.isFastDockProximityEnabled;
-  (document.getElementById("isFastPipArtworkEnabled") as HTMLInputElement).checked = items.isFastPipArtworkEnabled;
-  writeRendererModeForm(items);
-  writeFooterSettingsForm(items);
   (document.getElementById("isPictureInPictureEnabled") as HTMLInputElement).checked = items.isPictureInPictureEnabled;
   (document.getElementById("isPictureInPictureAutoRestoreEnabled") as HTMLInputElement).checked =
     items.isPictureInPictureAutoRestoreEnabled;
@@ -580,7 +501,7 @@ const setOptionsInForm = (items: Options): void => {
   (document.getElementById("isUnisonPinnedDockEnabled") as HTMLInputElement).checked = items.isControlsDockEnabled;
   (document.getElementById("isUnisonAutoHideInFullscreenEnabled") as HTMLInputElement).checked =
     items.isControlsDockAutoHideInFullscreenEnabled;
-  setUnisonPositionInForm(DOCK_DEFAULT_POSITION);
+  setUnisonPositionInForm(items.controlsDockPosition);
   (document.getElementById("isDockSourceEnabled") as HTMLInputElement).checked = items.isDockSourceEnabled;
   (document.getElementById("isDockTranslateEnabled") as HTMLInputElement).checked = items.isDockTranslateEnabled;
   (document.getElementById("isDockRomanizeEnabled") as HTMLInputElement).checked = items.isDockRomanizeEnabled;
@@ -610,7 +531,7 @@ const setOptionsInForm = (items: Options): void => {
     "binimum-richsynced",
     "unison-wordsynced",
     "portato-richsynced",
-    "d_yt-captions",
+    "yt-captions",
     "bLyrics-synced",
     "unison-synced",
     "spicy-synced",
@@ -745,76 +666,32 @@ function initPopupScrollFades(): void {
 function syncFullscreenDependents(): void {
   const master = document.getElementById("isFullScreenDisabled") as HTMLInputElement | null;
   const dependents = document.querySelector("[data-fs-deps]");
-  const masterHidden = master?.closest<HTMLElement>(".ui-row")?.style.display === "none";
-  const muted = (master?.checked ?? false) && !masterHidden;
+  const muted = master?.checked ?? false;
   dependents?.toggleAttribute("data-muted", muted);
   dependents?.toggleAttribute("inert", muted);
 }
 
-// -- Tri-state switches --------------------------
+// -- Three-way switches --------------------------
 
-type TriSwitchState = "off" | "auto" | "on";
+let fullscreenControlsSwitch: TriSwitch;
 
-const TRI_SWITCH_ORDER: TriSwitchState[] = ["off", "auto", "on"];
-
-const TRI_SWITCH_STATE_KEYS: Record<TriSwitchState, string> = {
-  off: "options_display_fullscreenControlsOff",
-  auto: "options_display_videoQualityAuto",
-  on: "options_display_fullscreenControlsOn",
-};
-
-function getTriSwitchState(id: string): TriSwitchState {
-  const state = document.getElementById(id)?.dataset.state;
-  return state === "on" || state === "off" || state === "auto" ? state : "auto";
-}
-
-function setTriSwitchState(id: string, state: TriSwitchState): void {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.dataset.state = state;
-  el.setAttribute("aria-valuenow", String(TRI_SWITCH_ORDER.indexOf(state)));
-  el.setAttribute("aria-valuetext", t(TRI_SWITCH_STATE_KEYS[state]));
-}
-
-function initTriSwitch(id: string): void {
-  const el = document.getElementById(id);
-  if (!el) return;
-
-  const step = (delta: number, wrap: boolean): void => {
-    const count = TRI_SWITCH_ORDER.length;
-    const current = TRI_SWITCH_ORDER.indexOf(getTriSwitchState(id));
-    const next = wrap ? (current + delta + count) % count : Math.min(count - 1, Math.max(0, current + delta));
-    setTriSwitchState(id, TRI_SWITCH_ORDER[next]);
-    saveOptions();
-  };
-
-  el.addEventListener("click", () => step(1, true));
-  el.addEventListener("keydown", event => {
-    if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-      step(1, false);
-      event.preventDefault();
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-      step(-1, false);
-      event.preventDefault();
-    } else if (event.key === " " || event.key === "Enter") {
-      step(1, true);
-      event.preventDefault();
-    }
+function mountFullscreenControlsSwitch(): void {
+  fullscreenControlsSwitch = createTriSwitch({
+    id: "fullscreenControlsSwitch",
+    labelledBy: "fullscreenControlsLabel",
+    onChange: saveOptions,
   });
+  document.getElementById("fullscreen-controls-slot")?.replaceWith(fullscreenControlsSwitch.element);
 }
 
 // -- Dropdown fields --------------------------
 
 function mountDropdownFields(): void {
   mountDropdownField("preferredVideoQuality", t("options_display_preferredVideoQuality"), videoQualityOptions());
-  mountDropdownField("instrumentalStyle", t("options_display_instrumentalStyle"), [
-    { value: "dots", label: t("options_display_instrumentalStyle_dots") },
-    { value: "note", label: t("options_display_instrumentalStyle_note") },
-  ]);
   mountDropdownField("translationLanguage", t("options_language_translationLanguage"), [...TRANSLATION_LANGUAGES]);
   mountDropdownField("uiLanguage", t("options_language_displayLanguage"), [
     { value: "auto", label: `${t("options_language_displayLanguageAuto")} (${chrome.i18n.getUILanguage()})` },
-    ...SUPPORTED_LOCALES.map(locale => ({ value: locale.code, label: locale.nativeName })),
+    ...localeOptions(),
   ]);
   document.getElementById("uiLanguage")?.addEventListener("change", () => {
     saveOptions();
@@ -841,25 +718,24 @@ function mountDropdownFields(): void {
 // Event listeners
 async function showRendererStatus() {
   const notice = document.getElementById("renderer-compatibility");
-  if (!notice) return;
-  const url = "https://music.youtube.com/*";
-  const [current] = await chrome.tabs.query({ url, active: true, currentWindow: true });
-  const tabs = current ? [current] : await chrome.tabs.query({ url });
-  const tab = tabs.find(tab => tab.active) ?? tabs.find(tab => tab.audible) ?? tabs[0];
-  if (tab?.id == null || typeof chrome.tabs?.connect !== "function") return;
-  let port: chrome.runtime.Port;
+  if (!notice || !chrome.tabs?.query || !chrome.tabs?.connect) return;
   try {
-    port = chrome.tabs.connect(tab.id, { name: RENDERER_PORT });
+    const url = "https://music.youtube.com/*";
+    const [current] = await chrome.tabs.query({ url, active: true, currentWindow: true });
+    const tabs = current ? [current] : await chrome.tabs.query({ url });
+    const tab = tabs.find(tab => tab.active) ?? tabs.find(tab => tab.audible) ?? tabs[0];
+    if (tab?.id == null) return;
+    const port = chrome.tabs.connect(tab.id, { name: RENDERER_PORT });
+    port.onMessage.addListener(active => {
+      notice.hidden = active !== true;
+    });
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError;
+      notice.hidden = true;
+    });
   } catch {
-    return;
-  }
-  port.onMessage.addListener(active => {
-    notice.hidden = active !== true;
-  });
-  port.onDisconnect.addListener(() => {
-    void chrome.runtime.lastError;
     notice.hidden = true;
-  });
+  }
 }
 
 const localeReady = new Promise<void>(resolve => {
@@ -875,21 +751,19 @@ document.addEventListener("DOMContentLoaded", async () => {
   fitPopupToWindow();
   renderAboutLinks(document);
   observeSupportStage(document);
-  renderSupporters(document).catch(error => warnCore("supporters render failed:", error));
   document.getElementById("jump-whats-new")?.setAttribute("href", `${GITHUB_REPO_URL}/releases/latest`);
   mountIcons(document);
   initRefreshLyricsButton(() => toast.error(t("options_alert_refreshFailed")));
   mountDropdownFields();
   initTooltips(document.body);
-  initTriSwitch("fullscreenControlsSwitch");
+  mountFullscreenControlsSwitch();
   document.getElementById("isFullScreenDisabled")?.addEventListener("change", syncFullscreenDependents);
   restoreOptions();
   void initPearThemeSelector();
   initPopupCards();
   void showRendererStatus();
   initPopupScrollFades();
-  initPopupTabs(page => pageCard(page)?.place(true));
-  initAboutToggle(page => pageCard(page)?.place(true));
+  initPopupPages();
   checkForStableRelease();
 });
 
@@ -922,6 +796,15 @@ function setupLazyCodeEditor(initialContentReady: Promise<void>): void {
   const button = document.getElementById("edit-css-btn");
   if (!button) return;
   let isRequested = false;
+  const loadEditor = () => import("@/options/editor/codeEditor");
+  // Start reading the local chunk during a primary press. The click handles a retry or a keyboard activation.
+  button.addEventListener(
+    "pointerdown",
+    event => {
+      if (event.button === 0) void loadEditor().catch(err => warnCore("Failed to preload the CSS editor:", err));
+    },
+    { once: true }
+  );
 
   button.addEventListener("click", async () => {
     openEditCSS();
@@ -929,7 +812,7 @@ function setupLazyCodeEditor(initialContentReady: Promise<void>): void {
     isRequested = true;
     button.setAttribute("aria-busy", "true");
     try {
-      const [{ mountCodeEditor }] = await Promise.all([import("@/options/editor/codeEditor"), initialContentReady]);
+      const [{ mountCodeEditor }] = await Promise.all([loadEditor(), initialContentReady]);
       mountCodeEditor();
     } catch (err) {
       isRequested = false;
@@ -955,47 +838,22 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   initStoreUI();
-  setupYourThemesButton();
   const themesReady = localeReady.then(initializeThemes).catch(err => errorCore("Failed to initialize themes:", err));
   setupLazyCodeEditor(themesReady);
   initLangExclusionsModal();
 
   document.getElementById("browse-themes-btn")?.addEventListener("click", () => {
-    openExtensionPage("pages/marketplace.html");
+    chrome.tabs.create({
+      url: chrome.runtime.getURL("pages/marketplace.html"),
+    });
   });
 
   document.getElementById("open-unison-btn")?.addEventListener("click", () => {
-    openExtensionPage("pages/unison.html");
+    chrome.tabs.create({
+      url: chrome.runtime.getURL("pages/unison.html"),
+    });
   });
 
-  initIdentityUI();
-  initNicknameModal();
-});
-
-async function initIdentityUI(): Promise<void> {
-  const displayNameEl = document.getElementById("identity-display-name");
-  if (!displayNameEl) return;
-
-  const warnSlot = document.getElementById("identity-warn-slot");
-  if (warnSlot) warnSlot.style.transition = "none";
-  await syncBackupWarning();
-  requestAnimationFrame(() => warnSlot?.style.removeProperty("transition"));
-  onBackupFlagChanged(() => void syncBackupWarning());
-
-  try {
-    const lastKnown = await getLastKnownDisplayName();
-    displayNameEl.textContent = lastKnown;
-    getDisplayName()
-      .then(current => {
-        if (displayNameEl.textContent === lastKnown) displayNameEl.textContent = current;
-      })
-      .catch(error => errorCore("Failed to resolve the display name:", error));
-  } catch (error) {
-    errorCore("Failed to load identity:", error);
-    displayNameEl.textContent = t("options_alert_identityLoadError");
-  }
-
-  void renderOwnIdentityStats();
   watchPictureChanges();
 
   chrome.runtime
@@ -1007,6 +865,38 @@ async function initIdentityUI(): Promise<void> {
     .finally(() => document.getElementById("export-identity-btn")?.addEventListener("click", handleExportIdentity));
   document.getElementById("import-identity-btn")?.addEventListener("click", handleImportIdentity);
   initImportIdentityModal();
+  initNicknameModal();
+});
+
+async function initIdentityUI(): Promise<void> {
+  const displayNameEl = document.getElementById("identity-display-name");
+  if (!displayNameEl) return;
+
+  const edit = document.querySelector<HTMLButtonElement>("#nickname-edit-btn");
+  if (edit) edit.disabled = true;
+  const warnSlot = document.getElementById("identity-warn-slot");
+  if (warnSlot) warnSlot.style.transition = "none";
+  try {
+    const [lastKnown] = await Promise.all([
+      getLastKnownDisplayName(),
+      syncBackupWarning().catch(error => warnCore("Could not check identity backup:", error)),
+    ]);
+    displayNameEl.textContent = lastKnown;
+    getDisplayName()
+      .then(current => {
+        if (displayNameEl.textContent === lastKnown) displayNameEl.textContent = current;
+      })
+      .catch(error => errorCore("Failed to resolve the display name:", error));
+  } catch (error) {
+    errorCore("Failed to load identity:", error);
+    displayNameEl.textContent = t("options_alert_identityLoadError");
+  } finally {
+    if (edit) edit.disabled = false;
+    requestAnimationFrame(() => warnSlot?.style.removeProperty("transition"));
+  }
+
+  onBackupFlagChanged(() => void syncBackupWarning());
+  void renderOwnIdentityStats();
 }
 
 type NicknameStatusKind =
@@ -1306,7 +1196,6 @@ async function handleExportIdentity(): Promise<void> {
 }
 
 function requestDownloadsPermission(): Promise<boolean> {
-  if (!chrome.permissions?.request) return Promise.resolve(false);
   return chrome.permissions.request({ permissions: ["downloads"] }).catch(error => {
     warnCore("Downloads permission request failed:", error);
     return false;
@@ -1696,8 +1585,23 @@ function setUnisonPositionInForm(position: string): void {
     if (selected) cell.dataset.selected = "true";
     else delete cell.dataset.selected;
     cell.setAttribute("aria-checked", String(selected));
-    cell.tabIndex = -1;
+    cell.tabIndex = selected ? 0 : -1;
   });
+}
+
+const POSITION_GRID_COLUMNS = 3;
+const POSITION_KEY_STEPS: Record<string, number> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: -POSITION_GRID_COLUMNS,
+  ArrowDown: POSITION_GRID_COLUMNS,
+};
+
+function choosePosition(cell: HTMLElement, focus: boolean): void {
+  if (!cell.dataset.pos) return;
+  setUnisonPositionInForm(cell.dataset.pos);
+  if (focus) cell.focus();
+  saveOptions();
 }
 
 function syncUnisonModalDependentState(enabled: boolean): void {
@@ -1716,7 +1620,7 @@ function resetDockSettings(): void {
   (document.getElementById("isDockTranslateEnabled") as HTMLInputElement).checked = true;
   (document.getElementById("isDockRomanizeEnabled") as HTMLInputElement).checked = true;
   (document.getElementById("isDockOffsetEnabled") as HTMLInputElement).checked = true;
-  (document.getElementById("isDockRefreshEnabled") as HTMLInputElement).checked = true;
+  (document.getElementById("isDockRefreshEnabled") as HTMLInputElement).checked = false;
   (document.getElementById("isDockPictureInPictureEnabled") as HTMLInputElement).checked = true;
   setUnisonPositionInForm(DOCK_DEFAULT_POSITION);
   setDockControlsOrderInForm([...DOCK_CONTROL_ORDER_DEFAULT]);
@@ -1727,13 +1631,34 @@ function resetDockSettings(): void {
 function setupUnisonActionsModal(): void {
   const openBtn = document.getElementById("unison-actions-btn");
   const overlay = document.getElementById("unison-actions-modal-overlay");
+  const frame = document.getElementById("unison-position-frame");
   const pinnedToggle = document.getElementById("isUnisonPinnedDockEnabled") as HTMLInputElement | null;
   const autoHideToggle = document.getElementById("isUnisonAutoHideInFullscreenEnabled") as HTMLInputElement | null;
 
-  if (!openBtn || !overlay || !pinnedToggle || !autoHideToggle) return;
+  if (!openBtn || !overlay || !frame || !pinnedToggle || !autoHideToggle) return;
 
   const modal = createModal(overlay);
   openBtn.addEventListener("click", () => modal.open());
+
+  frame.addEventListener("click", e => {
+    const cell = (e.target as HTMLElement).closest<HTMLElement>(".position-cell");
+    if (cell) choosePosition(cell, false);
+  });
+  frame.addEventListener("keydown", e => {
+    if (frame.closest<HTMLElement>("[inert]")) return;
+    const cells = Array.from(frame.querySelectorAll<HTMLElement>(".position-cell"));
+    const current = cells.indexOf(document.activeElement as HTMLElement);
+    if (current < 0) return;
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      choosePosition(cells[current], true);
+      return;
+    }
+    const step = POSITION_KEY_STEPS[e.key];
+    if (!step) return;
+    e.preventDefault();
+    choosePosition(cells[(current + step + cells.length) % cells.length], true);
+  });
 
   pinnedToggle.addEventListener("change", () => {
     syncUnisonModalDependentState(pinnedToggle.checked);
@@ -1782,55 +1707,6 @@ function setOffsetDisplay(id: string, value: number): void {
 
 // The controls live outside #options, so the blanket change listener over that
 // subtree does not reach them and each one is bound here instead.
-function readFooterSettingsForm(): FooterSettings {
-  const raw: Partial<Record<keyof FooterSettings, boolean>> = {};
-  for (const key of FOOTER_SETTING_KEYS) {
-    raw[key] = (document.getElementById(key) as HTMLInputElement | null)?.checked ?? FOOTER_SETTINGS_DEFAULTS[key];
-  }
-  return normalizeFooterSettings(raw);
-}
-
-function writeFooterSettingsForm(items: FooterSettings): void {
-  const normalized = normalizeFooterSettings(items);
-  for (const key of FOOTER_SETTING_KEYS) {
-    const input = document.getElementById(key) as HTMLInputElement | null;
-    if (input) input.checked = normalized[key];
-  }
-  syncFooterModalDependentState(normalized.isFooterEnabled);
-}
-
-function syncFooterModalDependentState(enabled: boolean): void {
-  const body = document.getElementById("footer-modal-body");
-  if (!body) return;
-  body.dataset.footerDisabled = enabled ? "false" : "true";
-  for (const row of body.querySelectorAll<HTMLElement>(".footer-modal-row--dependent")) {
-    row.inert = !enabled;
-  }
-}
-
-function initFooterModal(): void {
-  const openBtn = document.getElementById("footer-settings-btn");
-  const overlay = document.getElementById("footer-modal-overlay");
-  if (!openBtn || !overlay) return;
-
-  const modal = createModal(overlay);
-  openBtn.addEventListener("click", () => modal.open());
-
-  for (const control of overlay.querySelectorAll<HTMLInputElement>("input")) {
-    control.addEventListener("change", () => {
-      if (control.id === "isFooterEnabled") {
-        syncFooterModalDependentState(control.checked);
-      }
-      saveOptions();
-    });
-  }
-
-  document.getElementById("footer-settings-reset")?.addEventListener("click", () => {
-    writeFooterSettingsForm(FOOTER_SETTINGS_DEFAULTS);
-    saveOptions();
-  });
-}
-
 function initPictureInPictureModal(): void {
   const openBtn = document.getElementById("pip-settings-btn");
   const overlay = document.getElementById("pip-modal-overlay");
@@ -1877,6 +1753,7 @@ function initOffsetModal(): void {
   });
 
   document.getElementById("clear-offsets")?.addEventListener("click", async () => {
+    await notifyPlayers("clearSongOffsets");
     await clearAllOffsets();
     await refreshOffsetCount();
   });
@@ -1931,7 +1808,7 @@ function initOffsetModal(): void {
 
   // Reflect changes coming from the dock (or another tab) live.
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local") return;
+    if (area !== "sync" && area !== "local") return;
     for (const id of ["globalLyricOffset", "richsyncOffsetTrim", "lineOffsetTrim"]) {
       const change = changes[id];
       if (change) setOffsetDisplay(id, Number(change.newValue ?? 0));
@@ -1958,7 +1835,7 @@ async function initPearThemeSelector(): Promise<void> {
   const section = document.getElementById("pear-theme-section");
   if (!section || !document.querySelector('[data-dropdown="pearActiveTheme"]')) return;
   mountDropdownField("pearActiveTheme", "Theme type", [
-    { value: "glassy-merge-theme", label: "Glassy Merge NewEngine Theme" },
+    { value: "glassy-merge-theme", label: "Glassy Merge Theme" },
     { value: "better-lyrics-theme", label: "Better Lyrics Theme" },
   ]);
   const select = document.getElementById("pearActiveTheme") as HTMLInputElement | null;
@@ -1969,15 +1846,12 @@ async function initPearThemeSelector(): Promise<void> {
   const storeButtonsRow = document.querySelector(".store-buttons-row") as HTMLElement | null;
 
   if (!select) return;
-
   section.hidden = false;
 
   function updateThemeUI(theme: string): void {
     const isGlassy = theme === "glassy-merge-theme";
-
     if (warning) warning.hidden = isGlassy;
     if (restartNote) restartNote.hidden = false;
-
     for (const el of [themePreviewCard, editCssContainer, storeButtonsRow]) {
       if (!el) continue;
       if (isGlassy) {
@@ -2007,7 +1881,6 @@ async function initPearThemeSelector(): Promise<void> {
   select.addEventListener("change", async () => {
     const selectedTheme = select.value;
     updateThemeUI(selectedTheme);
-
     try {
       await chrome.storage.local.set({ activePearTheme: selectedTheme });
       await window.electronBL!.setActiveTheme(selectedTheme);

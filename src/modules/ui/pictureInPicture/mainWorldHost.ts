@@ -10,7 +10,6 @@ import { createLogSink, type LogSink, warnGeneral } from "@core/logger";
 import type { PictureInPictureController } from "@modules/ui/pictureInPicture/controller";
 import { createPictureInPictureHost } from "@modules/ui/pictureInPicture/pipHost";
 import { provideRendererWasm } from "@modules/ui/lyricsRenderer";
-import { whenStylesheetSettled } from "@modules/ui/rendererMode";
 import type { PictureInPictureSongMetadata } from "@modules/ui/pictureInPicture/types";
 
 const IGNORED_AUTO_RESTORE_KEYS = new Set(["Escape", "Alt", "Control", "Meta", "Shift"]);
@@ -75,9 +74,7 @@ function createController(): PictureInPictureController<Window> {
       const link = pipWindow.document.createElement("link");
       link.rel = "stylesheet";
       link.href = href;
-      const settled = whenStylesheetSettled(link, 1500);
       pipWindow.document.head.appendChild(link);
-      return settled;
     },
     onOpened: () => sendSignal({ type: "opened" }),
     onClosed: () => sendSignal({ type: "closed" }),

@@ -3,7 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SOURCEMAPS_STAGING_ROOT } from "./sourcemap-utils.js";
 
-const browsers = ["chrome"];
+const browsers = ["chrome", "edge", "firefox"];
 
 try {
   rmSync(SOURCEMAPS_STAGING_ROOT, { recursive: true, force: true });

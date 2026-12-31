@@ -36,15 +36,6 @@ export interface ProgressBarHandle {
 const GLIDE_MS = 260;
 const SEEK_LATCH_TOLERANCE_S = 1;
 const SEEK_LATCH_TIMEOUT_MS = 2000;
-let optimizedProgressBarEnabled = false;
-const activeProgressBars = new Set<{ syncMode: () => void }>();
-
-export function syncProgressBarOptimizationState(enabled = optimizedProgressBarEnabled): void {
-  optimizedProgressBarEnabled = enabled;
-  for (const instance of activeProgressBars) {
-    instance.syncMode();
-  }
-}
 
 export function createProgressBar(options: ProgressBarOptions): ProgressBarHandle {
   const { doc, fullscreenControls, getSnapshot, onSeek, initialEndMode, onEndModeChange } = options;
@@ -96,35 +87,6 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
   let wake: number | undefined;
   let previousLive: PlaybackSnapshot | null = null;
 
-  const syncContainStyle = (): void => {
-    if (optimizedProgressBarEnabled) {
-      element.style.contain = "layout style paint";
-      bar.style.contain = "layout style paint";
-    } else {
-      element.style.removeProperty("contain");
-      bar.style.removeProperty("contain");
-    }
-  };
-  syncContainStyle();
-
-  const cancelScheduled = (): void => {
-    if (wake !== undefined) {
-      win.clearTimeout(wake);
-      wake = undefined;
-    }
-    if (frame !== null) {
-      win.cancelAnimationFrame(frame);
-      frame = null;
-    }
-  };
-
-  const isControlsHiddenInOptimizedMode = (): boolean => {
-    if (doc.documentElement?.hasAttribute("blyrics-no-fs-controls")) return true;
-    const layout = doc.getElementById("layout");
-    if (layout && !layout.hasAttribute("player-fullscreened")) return true;
-    return false;
-  };
-
   const barWidthObservation = observeLayoutWidth(
     () => bar,
     width => {
@@ -147,9 +109,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
 
   const paint = (currentS: number, durationS: number): number => {
     const pct = durationS > 0 ? clamp01(currentS / durationS) : 0;
-    const stepsPerDevicePx =
-      optimizedProgressBarEnabled && !dragging && !gliding ? 1 : PROGRESS_PAINT_STEPS_PER_DEVICE_PX;
-    const step = 1 / (stepsPerDevicePx * (win.devicePixelRatio || 1));
+    const step = 1 / (PROGRESS_PAINT_STEPS_PER_DEVICE_PX * (win.devicePixelRatio || 1));
     const knobPx = Math.round((pct * barWidth) / step) * step;
     const ratio = barWidth > 0 ? knobPx / barWidth : pct;
     if (ratio !== paintedFill) {
@@ -201,10 +161,6 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     const durationS = snapshot?.durationS ?? 0;
     const now = win.performance.now();
     const nowWall = win.Date.now();
-
-    if (optimizedProgressBarEnabled && !dragging && !gliding && isControlsHiddenInOptimizedMode()) {
-      return;
-    }
 
     if (gliding) {
       const target = glideTracksLive ? liveTarget(snapshot, now, nowWall) : glideTarget;
@@ -280,21 +236,14 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     running = false;
     fadeObserver?.disconnect();
     faded = false;
-    cancelScheduled();
+    win.clearTimeout(wake);
+    wake = undefined;
+    if (frame !== null) win.cancelAnimationFrame(frame);
+    frame = null;
     gliding = false;
     displayedS = null;
     previousLive = null;
   };
-
-  const instanceController = {
-    syncMode(): void {
-      syncContainStyle();
-      if (!running) return;
-      cancelScheduled();
-      tick();
-    },
-  };
-  activeProgressBars.add(instanceController);
 
   const onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0) return;
@@ -311,7 +260,6 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     scrubValue = clicked;
     glideStart = win.performance.now();
     gliding = true;
-    refresh();
   };
 
   const onPointerMove = (event: PointerEvent): void => {
@@ -382,7 +330,6 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     },
     destroy(): void {
       stop();
-      activeProgressBars.delete(instanceController);
       barWidthObservation.destroy();
       fullscreenControls?.removeEventListener("transitionstart", onFade);
       fullscreenControls?.removeEventListener("transitionend", onFade);
