@@ -1,5 +1,6 @@
 import { INITIALIZE_LOG } from "@constants";
 import { guardContentScriptGpu } from "@core/browser";
+import { subscribeToGlassyLanguageEvents, syncGlassyLanguageFromPage } from "@core/appLanguageSync";
 import { injectI18nCssVars, subscribeToLocaleChanges } from "@core/i18n";
 import { prewarmAuthenticationToken } from "@modules/lyrics/providers/unified";
 import { initializeOffsets } from "@modules/ui/lyricsDock/offset";
@@ -50,6 +51,8 @@ import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityB
  * storage, and lyric providers.
  */
 async function modify(signal: AbortSignal, rendererReady: Promise<void>): Promise<void> {
+  await syncGlassyLanguageFromPage().catch(() => {});
+  subscribeToGlassyLanguageEvents(signal);
   const settings = await loadInitialPlaybackSettings(signal, Promise.all([injectHeadTags(), rendererReady]));
   if (signal.aborted) return;
   document.documentElement.toggleAttribute("data-lyrics-ytmusic", true);
