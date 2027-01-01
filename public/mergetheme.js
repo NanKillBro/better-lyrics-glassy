@@ -3084,6 +3084,75 @@ ytmusic-chip-cloud-renderer:not(#steering-chips) #chips.ytmusic-chip-cloud-rende
   }
 }
 
+/* Smooth compositor-driven overlay for the A/B ytmusic-miniplayer range seek bar */
+#layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper.glassy-smooth-ready .ytMusicMiniPlayerProgressBar {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+}
+#layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper.glassy-smooth-ready .ytMusicMiniPlayerProgressBar::-webkit-slider-thumb {
+  opacity: 0 !important;
+}
+#layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper.glassy-smooth-ready .ytMusicMiniPlayerProgressBar::-moz-range-thumb {
+  opacity: 0 !important;
+}
+.glassy-mini-progress-track {
+  display: none;
+}
+#layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper.glassy-smooth-ready .glassy-mini-progress-track {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+  overflow: visible;
+  z-index: 0;
+}
+.glassy-mini-progress-buffer,
+.glassy-mini-progress-fill,
+.glassy-mini-progress-knob-wrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: left center;
+}
+.glassy-mini-progress-buffer {
+  background: rgba(255, 255, 255, 0.16);
+  transform: scaleX(var(--glassy-buffer, 0));
+}
+.glassy-mini-progress-fill {
+  background: linear-gradient(
+    to right,
+    var(--glassy-seek-color-1, #fff) 80%,
+    var(--glassy-seek-color-2, var(--glassy-seek-color-1, #fff)) 100%
+  );
+  transform: scaleX(var(--glassy-progress, 0));
+}
+.glassy-mini-progress-knob-wrap {
+  transform: translateX(calc(var(--glassy-progress, 0) * 100%));
+}
+.glassy-mini-progress-knob {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--glassy-seek-color-1, #fff);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.25);
+  transform: translate(-50%, -50%);
+  opacity: 1;
+}
+#layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper.glassy-instant :is(.glassy-mini-progress-fill, .glassy-mini-progress-buffer, .glassy-mini-progress-knob-wrap),
+#layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper.glassy-dragging :is(.glassy-mini-progress-fill, .glassy-mini-progress-buffer, .glassy-mini-progress-knob-wrap) {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #layout:not([player-fullscreened]) > ytmusic-miniplayer .ytMusicMiniPlayerProgressBarWrapper:not(.glassy-dragging):not(.glassy-instant) :is(.glassy-mini-progress-fill, .glassy-mini-progress-buffer, .glassy-mini-progress-knob-wrap) {
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
 /* Timeline hover timestamp pill (legacy player bar & A/B miniplayer) */
 #hover-time-info.ytmusic-player-bar,
 .ytMusicMiniPlayerHoverTimeInfo {
@@ -4352,6 +4421,186 @@ function setupNavBarScrollBlur() {
   syncNavBarScrollBlur();
 }
 
+const MINI_PROGRESS_BUFFER_RE = /mono-tonal-hover\)\s+[\d.]+%,[^,]+mono-tonal-hover\)\s+([\d.]+)%/;
+const MINI_PROGRESS_EPSILON = 1e-4;
+
+let miniProgressObserver = null;
+let miniProgressHostObserver = null;
+let miniProgressObservedHost = null;
+let miniProgressInput = null;
+let miniProgressWrap = null;
+let miniProgressLastValue = -1;
+let miniProgressLastBuffer = -1;
+let miniProgressLastMax = NaN;
+let miniProgressDragging = false;
+let miniProgressListenersBound = false;
+let miniProgressInstantRaf = 0;
+
+function clampMiniProgressUnit(n) {
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return n >= 1 ? 1 : n;
+}
+
+function readMiniProgressBuffer(input) {
+  const raw = input.getAttribute('style') || '';
+  const match = raw.match(MINI_PROGRESS_BUFFER_RE);
+  if (!match) return 0;
+  return clampMiniProgressUnit(parseFloat(match[1]) / 100);
+}
+
+function syncMiniProgress(forceInstant = false) {
+  const input = miniProgressInput;
+  const wrap = miniProgressWrap;
+  if (!input || !wrap || !input.isConnected) return;
+
+  const min = parseFloat(input.min);
+  const max = parseFloat(input.max);
+  const val = parseFloat(input.value);
+  const safeMin = Number.isFinite(min) ? min : 0;
+  const safeMax = Number.isFinite(max) ? max : 0;
+  const safeVal = Number.isFinite(val) ? val : safeMin;
+  const progress = safeMax > safeMin ? clampMiniProgressUnit((safeVal - safeMin) / (safeMax - safeMin)) : 0;
+  const buffer = readMiniProgressBuffer(input);
+
+  const trackChanged = Number.isFinite(miniProgressLastMax) && miniProgressLastMax !== safeMax;
+  miniProgressLastMax = safeMax;
+
+  const instant = forceInstant || trackChanged;
+  if (instant && !miniProgressDragging) {
+    wrap.classList.add('glassy-instant');
+    if (miniProgressInstantRaf) cancelAnimationFrame(miniProgressInstantRaf);
+    miniProgressInstantRaf = requestAnimationFrame(() => {
+      miniProgressInstantRaf = requestAnimationFrame(() => {
+        miniProgressInstantRaf = 0;
+        if (wrap.isConnected) wrap.classList.remove('glassy-instant');
+      });
+    });
+  }
+
+  if (instant || Math.abs(progress - miniProgressLastValue) > MINI_PROGRESS_EPSILON) {
+    miniProgressLastValue = progress;
+    wrap.style.setProperty('--glassy-progress', progress.toFixed(6));
+  }
+  if (instant || Math.abs(buffer - miniProgressLastBuffer) > MINI_PROGRESS_EPSILON) {
+    miniProgressLastBuffer = buffer;
+    wrap.style.setProperty('--glassy-buffer', buffer.toFixed(6));
+  }
+}
+
+function endMiniProgressDrag() {
+  if (!miniProgressDragging) return;
+  miniProgressDragging = false;
+  if (miniProgressWrap?.isConnected) {
+    miniProgressWrap.classList.remove('glassy-dragging');
+  }
+  syncMiniProgress(false);
+}
+
+function mountMiniProgressOverlay(wrap, input) {
+  if (miniProgressInput === input && miniProgressWrap === wrap && input.isConnected) {
+    return;
+  }
+
+  if (miniProgressObserver) {
+    miniProgressObserver.disconnect();
+    miniProgressObserver = null;
+  }
+
+  miniProgressInput = input;
+  miniProgressWrap = wrap;
+  miniProgressLastValue = -1;
+  miniProgressLastBuffer = -1;
+  miniProgressLastMax = NaN;
+  miniProgressDragging = false;
+
+  let track = wrap.querySelector('.glassy-mini-progress-track');
+  if (!track) {
+    track = document.createElement('div');
+    track.className = 'glassy-mini-progress-track';
+    track.setAttribute('aria-hidden', 'true');
+    track.innerHTML =
+      '<div class="glassy-mini-progress-buffer"></div>' +
+      '<div class="glassy-mini-progress-fill"></div>' +
+      '<div class="glassy-mini-progress-knob-wrap"><div class="glassy-mini-progress-knob"></div></div>';
+    wrap.appendChild(track);
+  }
+  wrap.classList.add('glassy-smooth-ready');
+
+  if (!input.dataset.glassySmoothBound) {
+    input.dataset.glassySmoothBound = '1';
+    const onDragStart = () => {
+      miniProgressDragging = true;
+      wrap.classList.add('glassy-dragging');
+      syncMiniProgress(true);
+    };
+    const onInput = () => syncMiniProgress(miniProgressDragging);
+
+    input.addEventListener('pointerdown', onDragStart, { passive: true });
+    input.addEventListener('mousedown', onDragStart, { passive: true });
+    input.addEventListener('input', onInput, { passive: true });
+    input.addEventListener('change', onInput, { passive: true });
+  }
+
+  miniProgressObserver = new MutationObserver(() => syncMiniProgress(false));
+  miniProgressObserver.observe(input, {
+    attributes: true,
+    attributeFilter: ['style', 'aria-valuetext', 'value', 'max', 'min'],
+  });
+
+  syncMiniProgress(true);
+}
+
+function ensureMiniProgressMounted() {
+  const miniPlayer = document.querySelector('ytmusic-miniplayer');
+  if (!miniPlayer) return null;
+  const wrap = miniPlayer.querySelector('.ytMusicMiniPlayerProgressBarWrapper');
+  const input = wrap?.querySelector('.ytMusicMiniPlayerProgressBar');
+  if (!wrap || !input) return miniPlayer;
+  mountMiniProgressOverlay(wrap, input);
+  return miniPlayer;
+}
+
+function observeMiniProgressHost(host) {
+  if (!host || miniProgressObservedHost === host) return;
+  if (miniProgressHostObserver) {
+    miniProgressHostObserver.disconnect();
+  }
+  miniProgressObservedHost = host;
+
+  let queued = false;
+  miniProgressHostObserver = new MutationObserver(() => {
+    if (miniProgressInput?.isConnected) return;
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      const miniPlayer = ensureMiniProgressMounted();
+      if (miniPlayer && miniProgressObservedHost !== miniPlayer) {
+        observeMiniProgressHost(miniPlayer);
+      }
+    });
+  });
+  // Watch childList only on miniplayer/layout (never document.body attributes).
+  miniProgressHostObserver.observe(host, {
+    childList: true,
+    subtree: host.tagName.toLowerCase() === 'ytmusic-miniplayer',
+  });
+}
+
+function setupMiniPlayerSmoothProgress() {
+  if (!miniProgressListenersBound) {
+    miniProgressListenersBound = true;
+    window.addEventListener('pointerup', endMiniProgressDrag, { passive: true });
+    window.addEventListener('pointercancel', endMiniProgressDrag, { passive: true });
+    window.addEventListener('mouseup', endMiniProgressDrag, { passive: true });
+    window.addEventListener('blur', endMiniProgressDrag, { passive: true });
+    document.addEventListener('yt-navigate-finish', ensureMiniProgressMounted);
+  }
+
+  const miniPlayer = ensureMiniProgressMounted();
+  observeMiniProgressHost(miniPlayer || document.getElementById('layout'));
+}
+
 // Chèn ngay lập tức
 injectStyles();
 dockBetterLyricsFooterToTabs();
@@ -4359,6 +4608,7 @@ setupFooterDockingObserver();
 setupNoSyncDomObserver();
 setupFullscreenCursorObserver();
 setupFullscreenMiniPlayerBlocker();
+setupMiniPlayerSmoothProgress();
 setupNavBarScrollBlur();
 setupSearchGlassState();
 setupPastLineMarker();
@@ -4371,6 +4621,7 @@ window.addEventListener('DOMContentLoaded', () => {
   setupNoSyncDomObserver();
   setupFullscreenCursorObserver();
   setupFullscreenMiniPlayerBlocker();
+  setupMiniPlayerSmoothProgress();
   setupNavBarScrollBlur();
   setupSearchGlassState();
   setupPastLineMarker();
@@ -4383,6 +4634,7 @@ window.addEventListener('load', () => {
   setupNoSyncDomObserver();
   setupFullscreenCursorObserver();
   setupFullscreenMiniPlayerBlocker();
+  setupMiniPlayerSmoothProgress();
   setupNavBarScrollBlur();
   setupSearchGlassState();
   setupPastLineMarker();
