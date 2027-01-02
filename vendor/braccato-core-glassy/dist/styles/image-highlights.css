@@ -5,6 +5,8 @@
   mask: none;
   -webkit-mask: none;
   color: transparent;
+  padding: 0;
+  margin: 0;
 }
 .blyrics-image-fill,
 .blyrics-word-highlight.blyrics-image-highlight .blyrics--letter {
